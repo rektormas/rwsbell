@@ -10,7 +10,7 @@
   const pages = [
     ['home',"Hoy",'◉'], ['schedule',"Horarios",'▦'], ['library',"Música",'♫'], ['calendar',"Calendario",'▣'],
   ];
-  const extraPages = { settings:"Ajustes", calendar:"Calendario", simulator:"Simulador", system:"Diagnóstico" };
+  const extraPages = { sound:"Sonido y volumen", updates:"Actualizaciones", calendar:"Calendario", simulator:"Simulador", system:"Diagnóstico" };
   const weekdayLabels = {
     monday:"Lun", tuesday:"Mar", wednesday:"Mié", thursday:"Jue", friday:"Vie", saturday:"Sáb", sunday:"Dom",
   };
@@ -191,8 +191,8 @@
       <div class="top-right"><div class="currenttime" title="${t("Hora de Costa Rica")}">CR <span id="crclock">${tFmt.format(new Date())}</span></div>${languageSwitch()}${account}</div></div>
       ${publicSite?publicLinks():DEMO?`<div class="explain">${t("Datos de demostración.")}</div>`:''}
       ${app.error?`<div class="error-note" role="alert">${html(app.error)}</div>`:''}
-      ${data().update?.available&&app.page!=='settings'?`<div class="update-banner"><strong>${html(t('Hay una versión nueva de RWS.'))}</strong>
-        <button type="button" class="btn compact" data-page="settings">${html(t('Ver actualización'))}</button></div>`:''}`;
+      ${data().update?.available&&app.page!=='updates'?`<div class="update-banner"><strong>${html(t('Hay una versión nueva de RWS.'))}</strong>
+        <button type="button" class="btn compact" data-page="updates">${html(t('Ver actualización'))}</button></div>`:''}`;
   }
   function occurrences(){return (data().occurrences?.items||[]).slice().sort((a,b)=>new Date(a.targetStartAt)-new Date(b.targetStartAt))}
   function track(id){return (data().library?.items||[]).find(t=>t.id===id)}
@@ -278,7 +278,7 @@
       ${boot&&!DEMO?`<div class="actions today-actions">
       ${(!boot.remote||cap('schedule.write'))?linkButton('addWeekly',t("Agregar al horario de lunes a viernes"),'compact'):''}
       ${linkButton('goDate',t("Cambiar un día"),'compact')}
-      ${linkButton('soundCheck',t("Escuchar una muestra"),'compact')}</div>`:''}</section>
+      ${linkButton('soundCheck',t("Sonido y volumen"),'compact')}</div>`:''}</section>
       ${app.audioResult?`<p class="hint" id="audio-result" role="status">${html(app.audioResult)}</p>`:''}
       ${future.length?`<section class="upcoming-list"><h2 class="section-title">${t("Próximos bloques de hoy")}</h2>${future.slice(0,app.noticeLimit).map(entry).join('')}
       ${future.length>app.noticeLimit?linkButton('showMore',t("Ver más"),'compact'):''}</section>`:''}`;
@@ -623,7 +623,7 @@
     for (const audio of root.querySelectorAll('.pilot-preview audio')) audio.pause();
     const audio=new Audio(API+path);
     const label=button.textContent;
-    audio.volume=0.25;
+    audio.volume=previewVolume();
     app.preview={audio,button,label};
     if(button.dataset.previewIcon)previewButtonState(button,true);else button.textContent=t("Detener muestra");
     audio.addEventListener('ended',()=>{if(app.preview?.audio===audio)stopPreview()},{once:true});
@@ -940,19 +940,54 @@
         method:'POST',body:JSON.stringify(install?{version}:{}),timeout:16000,
       });
       app.data.update=status;
-      if(app.page==='settings')render();
+      if(app.page==='updates')render();
       if(!install)toast(status.available?t('Hay una versión nueva de RWS.'):status.error?t(updateErrors[status.error]):t('RWS está al día.'));
     }catch(e){toast(t(updateErrors[e.code]||updateErrors.UPDATE_INSTALL_FAILED))}
     finally{app.updateBusy=false;}
   }
-  function settings() {
-    return `${pageTitle(t("Ajustes"),t("Probá la salida de sonido antes de usar un horario real."))}
+  function previewVolume(){
+    const boot=data().bootstrap;
+    const volume=boot?.system?.volume;
+    return !boot?.remote&&Number.isFinite(volume)?Math.min(1,Math.max(0,volume)):0.25;
+  }
+  function volumeSettings(){
+    const boot=data().bootstrap;
+    const volume=boot?.system?.volume;
+    if(boot?.remote||!Number.isFinite(volume))return '';
+    const percent=Math.round(volume*100);
+    return `<section class="panel panel-pad"><h2 class="section-title">${t("Volumen de los avisos")}</h2>
+      <p class="section-sub">${t("Este ajuste se aplica junto con el volumen que elegiste en macOS.")}</p>
+      ${cap('audio.volume')?`<form id="volume-form" class="volume-form"><div class="row-between">
+        <label for="audio-volume">${t("Nivel de RWS")}</label><output id="audio-volume-value" for="audio-volume">${percent} %</output></div>
+        <input type="range" name="volume" id="audio-volume" min="0" max="100" value="${percent}">
+        <button class="btn compact primary" type="submit">${t("Guardar volumen")}</button></form>`:
+        `<p class="today-context">${percent} %</p>${linkButton('login',t("Ingresar para cambiar el volumen"),'compact')}`}</section>`;
+  }
+  async function saveVolume(form){
+    const button=form.querySelector('button');
+    if(button.disabled)return;
+    button.disabled=true;
+    try{
+      const result=await getJSON('/audio/volume',{method:'POST',body:JSON.stringify({volume:Number(form.elements.volume.value)/100})});
+      if(data().bootstrap?.system)data().bootstrap.system.volume=result.volume;
+      for(const audio of root.querySelectorAll('.pilot-preview audio'))audio.volume=previewVolume();
+      if(app.preview)app.preview.audio.volume=previewVolume();
+      toast(t("Volumen guardado."));
+    }catch(error){toast(error.message)}
+    finally{button.disabled=false}
+  }
+  function soundPage() {
+    return `${pageTitle(t("Sonido y volumen"),t("Probá la salida de sonido antes de usar un horario real."))}
+      ${volumeSettings()}
       <section class="panel panel-pad"><h2 class="section-title">${t("Probar sonido")}</h2>
       <p class="section-sub">${t("Usá las muestras para escuchar. Con la clave podés probar el reproductor de la escuela.")}</p>
       ${!DEMO&&!cap('audio.test')?linkButton('unlockSound',t("Ingresar con clave"),'compact'):''}
       ${cap('audio.test')&&!DEMO?`<div class="actions">${linkButton('test:horn',t("Probar firma"))}${linkButton('test:musicA',t("Probar música A"))}${linkButton('test:musicB',t("Probar música B"))}${linkButton('stop',t("Cortar audio en curso"),'danger')}</div>
       <p class="hint" id="audio-result" role="status">${html(app.audioResult)}</p>`:''}</section>
-      ${previewPanel()}
+      ${previewPanel()}`;
+  }
+  function updatesPage() {
+    return `${pageTitle(t("Actualizaciones"),t("Versiones de RWS para esta Mac"))}
       ${updateSection()}
       ${cap('schedule.write')?`<details class="panel panel-pad secondary-panel"><summary>${t("Herramientas técnicas")}</summary><div class="actions">
       <button class="btn compact" data-page="simulator">${t("Simulador")}</button><button class="btn compact" data-page="calendar">${t("Calendario")}</button>
@@ -962,13 +997,13 @@
   function render() {
     if(!root)return;
     hideHint();
-    const pageRenderer={home:upcoming,schedule:weekly,calendar:calendarPage,library,simulator,system,settings};
+    const pageRenderer={home:upcoming,schedule:weekly,calendar:calendarPage,library,simulator,system,sound:soundPage,updates:updatesPage};
     root.innerHTML=`<div class="app">${sidebar()}<main class="main">${headingTop()}${pageRenderer[app.page]()}
-      ${publicSite?'':`<footer class="foot-note app-footer"><button type="button" class="btn compact" data-page="settings">${t("Ajustes")}</button>
+      ${publicSite?'':`<footer class="foot-note app-footer">${data().update?`<button type="button" class="btn compact" data-page="updates">${t("Actualizaciones")}</button>`:''}
       ${DEMO?'':`<a href="/creditos?lang=${language}">${t("Créditos musicales")}</a>`}${data().bootstrap?.remote?`<a href="${html(data().bootstrap.remote.downloadsUrl+'?lang='+language)}">${t('Descargar para Mac')}</a>`:''}</footer>`}</main>${navigation('mobile-nav')}</div>`;
     applyButtonHints(root);
     if(app.page==='library')filterMusic();
-    for(const audio of root.querySelectorAll('.pilot-preview audio'))audio.volume=0.2;
+    for(const audio of root.querySelectorAll('.pilot-preview audio'))audio.volume=previewVolume();
   }
   function modal(htmlInner){dialogRoot.innerHTML=`<div class="modal-back" role="presentation"><div class="modal-window" role="dialog" aria-modal="true" aria-labelledby="modal-title">${htmlInner}</div></div>`;applyButtonHints(dialogRoot);hideHint()}
   function closeModal(){hideHint();stopPreview();app.afterLogin=null;dialogRoot.innerHTML=''}
@@ -1055,7 +1090,7 @@
   function showPage(page) {
     stopPreview();
     hideHint();
-    if (!pages.some(([name])=>name===page) && !['settings'].includes(page) && !cap('schedule.write')) page='settings';
+    if (!pages.some(([name])=>name===page) && !['sound','updates'].includes(page) && !cap('schedule.write')) page='home';
     app.page = page;
     if (page === 'simulator' && !DEMO && data().bootstrap) loadSimulation();
     else if(page==='schedule'&&app.scheduleView==='date'&&!DEMO)loadDate();
@@ -1087,7 +1122,7 @@
       if(action==='addDate')openBlock(null,app.date);
       if(action==='closure')openClosure();
       if(action==='deleteClosure')saveClosure(null,a.dataset.id);
-      if(action==='soundCheck')showPage('settings');
+      if(action==='soundCheck')showPage('sound');
       if(action==='simSwitch'){app.simSample=!app.simSample;loadSimulation()}
       if(action==='login'||action==='unlockSound')openLogin();
       if(action==='logout')logout();
@@ -1113,6 +1148,7 @@
   root.addEventListener('focusin',markInteraction);
   root.addEventListener('input',e=>{
     markInteraction();
+    if(e.target.id==='audio-volume')root.querySelector('#audio-volume-value').textContent=e.target.value+' %';
     if(e.target.form?.id==='quick-week'){updateBellPreview(e.target.form);rememberQuickDraft(e.target.form)}
     if(e.target.id==='music-search'){app.musicSearch=e.target.value;filterMusic()}
   });
@@ -1181,6 +1217,7 @@
     }
   });
   document.addEventListener('submit',e=>{
+    if(e.target?.id==='volume-form'){e.preventDefault();saveVolume(e.target)}
     if(e.target?.id==='action-form'){e.preventDefault();actOnOccurrence(e.target)}
     if(e.target?.id==='login-form'){e.preventDefault();login(e.target)}
     if(e.target?.id==='block-form'){e.preventDefault();saveBlock(e.target)}
@@ -1228,7 +1265,7 @@
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!hintBox.hidden)hideHint();else if(dialogRoot.firstChild)closeModal()}});
   setInterval(()=>{const c=document.getElementById('crclock');if(c)c.textContent=tFmt.format(new Date())},1000);
   if(DEMO){app.data=demoData();app.lastLoad=new Date();render()}else{render();load();setInterval(refreshWhenIdle,30000);setInterval(refreshToday,2500);
-    setInterval(async()=>{if(app.page!=='settings'||app.updateBusy||dialogRoot.firstChild||
+    setInterval(async()=>{if(app.page!=='updates'||app.updateBusy||dialogRoot.firstChild||
       !['installing','downloading'].includes(data().update?.job?.status))return;
       try{app.data.update=await getJSON('/updates');render()}catch{}
     },2500);document.addEventListener('visibilitychange',refreshWhenIdle)}

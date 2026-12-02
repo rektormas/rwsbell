@@ -160,6 +160,9 @@ a{color:#236548}
 .today-sequence li[aria-current] { background: #edf4e8; border-color: #bdcfb5; }
 .today-sequence small { display: block; margin-top: 5px; color: var(--muted); }
 .today-actions, #today-status .danger { margin-top: 14px; }
+.volume-form { display: grid; gap: 8px; max-width: 360px; margin-top: 12px; }
+.volume-form input { width: 100%; accent-color: var(--green, #24684b); }
+.volume-form button { justify-self: start; }
 .quick-bells { grid-column: 1 / -1; }
 .bell-options { border: 1px solid var(--line); border-radius: 12px; margin: 12px 0; padding: 10px 12px; min-width: 0; }
 .bell-options > p { margin: 4px 0; }

@@ -2,7 +2,16 @@
   'use strict';
   const english = {
   "Sonando ahora": "Playing now",
+  "Sonido y volumen": "Sound & volume",
+  "Versiones de RWS para esta Mac": "RWS versions for this Mac",
   "Siguiente": "Next",
+  "Volumen de los avisos": "Bell volume",
+  "Este ajuste se aplica junto con el volumen que elegiste en macOS.": "This setting works alongside your macOS output volume.",
+  "Nivel de RWS": "RWS level",
+  "Guardar volumen": "Save volume",
+  "Ingresar para cambiar el volumen": "Sign in to change the volume",
+  "Volumen guardado.": "Volume saved.",
+  "Elegí un volumen entre 0 y 100 %.": "Choose a volume between 0 and 100%.",
   "Próximos bloques de hoy": "Upcoming blocks today",
   "No quedan avisos programados para hoy": "No more bells are scheduled today",
   "Final previsto": "Scheduled end",
