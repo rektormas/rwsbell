@@ -35,7 +35,7 @@
     occurrencesDay:null, refreshingToday:false, simDate:crDate(new Date()), simTime:'07:45', selectedGenre:t("Todas"),
     simSample:true, simulation:null, simRequest:0, audioResult:'', audioTesting:false,
     noticeLimit:7, afterLogin:null, editing:false, preview:null,
-    scheduleView:'week', date:crDate(new Date()), dateSchedule:null, dateError:null, musicSearch:'', musicGenre:'', musicBusy:false, musicJob:null, calendarBusy:false, quickDraft:null, lastInteraction:0, updateBusy:false
+    scheduleView:'week', date:crDate(new Date()), dateSchedule:null, dateError:null, musicSearch:'', musicGenre:'', musicBusy:false, musicJob:null, calendarBusy:false, weeklyFormOpen:false, quickDraft:null, lastInteraction:0, updateBusy:false
   };
   const root = document.getElementById('root');
   const dialogRoot = document.getElementById('dialog-root');
@@ -142,9 +142,9 @@
   }
   const buttonHints={
     calendar:"Vincular el calendario escolar, sincronizar y ver los cierres.",addSong:"Agregar música desde un archivo o un catálogo revisado.",removeSong:"Dejar de usar esta canción en la rotación.",restoreSong:"Volver a incluir esta canción en la rotación.",calendarSync:"Consultar ahora los eventos del calendario vinculado.",calendarConnect:"Vincular la cuenta de Google con permiso de lectura.",home:"Ver el próximo aviso de la escuela.",schedule:"Cargar el horario semanal y hacer cambios por fecha.",library:"Escuchar firmas y canciones, y ver qué sonó.",
-    goDate:"Modificar un bloque o agregar uno que suene en una sola fecha.",addWeekly:"Abrir el horario semanal y agregar un bloque.",saveWeek:"Guardar este bloque para todos los lunes a viernes.",addDate:"Programar un bloque adicional para la fecha elegida.",
+    goDate:"Modificar un bloque o agregar uno que suene en una sola fecha.",addWeekly:"Abrir el horario semanal y agregar un bloque.",addByDate:"Elegir una fecha para agregar un bloque.",saveWeek:"Guardar este bloque para todos los lunes a viernes.",addBlock:"Agregar un bloque en la vista de horario actual.",
     closure:"Marcar uno o varios días sin timbres, como feriados o vacaciones.",deleteClosure:"Volver a habilitar el horario de las fechas de este cierre.",
-    soundCheck:"Escuchar una muestra del timbre y comprobar que se oye en esta Mac.",stop:"Cortar lo que está sonando ahora en la Mac de la escuela. Los avisos futuros siguen programados.",
+    soundCheck:"Ajustar el volumen y escuchar una muestra en esta Mac.",stop:"Cortar lo que está sonando ahora en la Mac de la escuela. Los avisos futuros siguen programados.",
     login:"Ingresar para editar el horario y controlar el sonido de la escuela.",logout:"Salir de la administración en esta ventana.",refresh:"Consultar los datos actuales de la Mac.",
     editBlock:"Editar la hora, la firma o la canción de este bloque semanal.",editDate:"Cambiar este bloque solo en la fecha elegida.",
     skip:"Omitir los avisos pendientes de este bloque en esta fecha.",restore:"Restaurar los avisos pendientes de este bloque.",
@@ -267,18 +267,26 @@
     return `<h2>${html(heading)}</h2>${explanation?`<p class="section-sub">${html(explanation)}</p>`:''}`;
   }
   let renderedTodayCard='';
+  function canAddBlocks() {
+    const boot=data().bootstrap;
+    return !DEMO&&!!boot&&(!boot.remote||cap('schedule.write'));
+  }
+  function addBlockMenu(){
+    return `<details class="add-block-menu"><summary class="btn primary compact"><span>${t("Agregar bloque")}</span><span aria-hidden="true" class="dropdown-chevron"></span></summary>
+      <div class="panel add-block-options">
+        ${linkButton('addWeekly',t("Semanal"),'compact flat')}
+        ${linkButton('addByDate',t("Por fecha"),'compact flat')}
+      </div></details>`;
+  }
   function upcoming() {
     const boot=data().bootstrap;
     const current=new Date();
     const today=crDate(current);
     const future=occurrences().filter(item=>!item.closed&&Date.parse(item.targetStartAt)>current.getTime()&&crDate(asDate(item.targetStartAt))===today);
     renderedTodayCard=todayCard();
-    return `${pageTitle(t("Hoy"),t("Avisos de la escuela"))}
-      <section class="panel panel-pad next-notice"><div id="today-status" aria-live="polite">${renderedTodayCard}</div>
-      ${boot&&!DEMO?`<div class="actions today-actions">
-      ${(!boot.remote||cap('schedule.write'))?linkButton('addWeekly',t("Agregar al horario de lunes a viernes"),'compact'):''}
-      ${linkButton('goDate',t("Cambiar un día"),'compact')}
-      ${linkButton('soundCheck',t("Sonido y volumen"),'compact')}</div>`:''}</section>
+    const shortcuts=boot&&!DEMO?`${canAddBlocks()?addBlockMenu():''}${linkButton('soundCheck',t("Sonido y volumen"),'compact')}`:'';
+    return `${pageTitle(t("Hoy"),t("Avisos de la escuela"),shortcuts)}
+      <section class="panel panel-pad next-notice"><div id="today-status" aria-live="polite">${renderedTodayCard}</div></section>
       ${app.audioResult?`<p class="hint" id="audio-result" role="status">${html(app.audioResult)}</p>`:''}
       ${future.length?`<section class="upcoming-list"><h2 class="section-title">${t("Próximos bloques de hoy")}</h2>${future.slice(0,app.noticeLimit).map(entry).join('')}
       ${future.length>app.noticeLimit?linkButton('showMore',t("Ver más"),'compact'):''}</section>`:''}`;
@@ -422,15 +430,16 @@
       ${timeSelect(draft.time)}
       <label><span class="field-label">${t("Momento")}</span><select class="field" name="type">${Object.entries(blockTypes).map(([key,item])=>`<option value="${key}" ${key===draft.type?'selected':''}>${html(t(item.label))}</option>`).join('')}</select></label>
       <label><span class="field-label">${t("Nombre (opcional)")}</span><input class="field" name="label" maxlength="80" value="${html(label)}"></label>
-      <button class="btn primary" type="submit" data-hint="${t(buttonHints.saveWeek)}">${t("Agregar bloque")}</button>
+      <div class="actions quick-week-actions"><button class="btn primary compact" type="submit" data-hint="${t(buttonHints.saveWeek)}">${t("Guardar bloque")}</button>
+      ${linkButton('cancelWeekly',t("Cancelar"),'compact')}</div>
       <details class="quick-bells" ${draft.optionsOpen?'open':''}><summary>${t("Configurar avisos A y B")}</summary>${bellOptionsFields(draft.time,draft.bellOptions)}</details>
       <p class="hint form-message" role="status" data-block-message></p>
     </form>`;
   }
   function scheduleTabs() {
     return `<div class="schedule-tabs" aria-label="${t("Vista de horarios")}">
-      <button type="button" class="btn ${app.scheduleView==='week'?'primary':''}" aria-pressed="${app.scheduleView==='week'}" data-act="weekView">${t("Semana")}</button>
-      ${DEMO?'':`<button type="button" class="btn ${app.scheduleView==='date'?'primary':''}" aria-pressed="${app.scheduleView==='date'}" data-act="dateView">${t("Cambios por fecha")}</button>`}</div>`;
+      <button type="button" class="btn ${app.scheduleView==='week'?'primary':''}" aria-pressed="${app.scheduleView==='week'}" data-act="weekView">${t("Semanal")}</button>
+      ${DEMO?'':`<button type="button" class="btn ${app.scheduleView==='date'?'primary':''}" aria-pressed="${app.scheduleView==='date'}" data-act="dateView">${t("Por fecha")}</button>`}</div>`;
   }
   function weekly() {
     const blocks=data().schedule?.blocks||[];
@@ -440,9 +449,11 @@
       <p class="item-sub">${html(signatureName(block.signatureId))} · ${html(songName(block.songId))}</p>
       <p class="item-sub">${html(bellSummary(block.time,block.bellOptions))}</p></div>
       <button type="button" class="btn compact" data-edit-block="${html(block.id)}">${t("Editar")}<span class="sr-only"> ${html(displayBlockName(block.label,block.type))}</span></button></article>`).join('');
-    return `${pageTitle(t("Horarios"),t("Hora de Costa Rica"))}${scheduleTabs()}
+    const dateUnavailable=app.scheduleView==='date'&&(!app.dateSchedule||app.dateSchedule.closed||app.dateError);
+    const add=canAddBlocks()?`<button type="button" class="btn primary compact" data-act="addBlock" ${dateUnavailable?'disabled':''}>${t("Agregar bloque")}</button>`:'';
+    return `${pageTitle(t("Horarios"),t("Hora de Costa Rica"),add)}${scheduleTabs()}
       ${app.scheduleView==='date'?datePage():`<section class="panel panel-pad"><h2 class="section-title">${t("Lunes a viernes")}</h2>
-      ${!DEMO&&data().bootstrap?quickForm():''}${rows||`<p class="empty">${t("Todavía no hay bloques semanales.")}</p>`}</section>`}`;
+      ${canAddBlocks()&&app.weeklyFormOpen?quickForm():''}${rows||`<p class="empty">${t("Todavía no hay bloques semanales.")}</p>`}</section>`}`;
   }
 
   function datePage() {
@@ -454,10 +465,10 @@
       <p class="item-sub">${html(bellSummary(block.start,block.bellOptions))}</p></div>
       <button class="btn compact" type="button" data-act="editDate" data-id="${html(block.id)}">${t("Editar")}</button></article>`).join('');
     return `<section class="panel panel-pad"><div class="date-controls"><label><span class="field-label">${t("Elegí el día")}</span>
-      <input id="schedule-date" class="field" type="date" value="${html(app.date)}"></label>
-      <div class="actions">${schedule&&!schedule.closed?linkButton('addDate',t("Agregar solo este día"),'primary'):''}${linkButton('closure',t("Marcar feriado o vacaciones"))}</div></div>
+      <input id="schedule-date" class="field" type="date" value="${html(app.date)}"></label></div>
       ${app.dateError?`<p class="error-note">${html(app.dateError)}</p>`:!schedule?`<p class="hint">${t("Cargando el día…")}</p>`:schedule.closed?`<p class="empty"><strong>${t("Sin timbres este día.")}</strong> ${html(schedule.reason||t("Cierre escolar"))}</p>`:rows||`<p class="empty">${t("Todavía no hay bloques para este día.")}</p>`}</section>
-      <section class="panel panel-pad secondary-panel"><h2 class="section-title">${t("Feriados y vacaciones")}</h2>
+      <section class="panel panel-pad secondary-panel"><div class="section-top closures-heading"><h2 class="section-title">${t("Feriados y vacaciones")}</h2>
+      ${canAddBlocks()?linkButton('closure',t("Marcar feriado o vacaciones"),'compact'):''}</div>
       ${!calendarClosures.length&&!closures.length?`<p class="hint">${t("Todavía no hay cierres próximos.")}</p>`:''}
       ${closures.map(item=>`<div class="item row-between"><span><strong>${html(item.reason)}</strong><br>${day(item.from+'T12:00:00-06:00')}${item.from===item.to?'':t(" al ")+day(item.to+'T12:00:00-06:00')}</span><button class="btn compact" type="button" data-act="deleteClosure" data-id="${html(item.id)}">${t("Quitar cierre")}</button></div>`).join('')}
       ${calendarClosures.map(item=>`<div class="item"><strong>${html(item.reason||t("Cierre escolar"))}</strong> · ${day(item.date+'T12:00:00-06:00')}${item.source==='google-calendar'?' · Google Calendar':''}</div>`).join('')}
@@ -476,10 +487,18 @@
     }
     if(app.page==='schedule'&&app.scheduleView==='date'&&date===app.date)render();
   }
-  function showDate(date=app.date){
+  async function showDate(date=app.date, focusDate=false){
     app.date=date;
     app.scheduleView='date';
+    await showPage('schedule');
+    if(focusDate&&app.page==='schedule'&&app.scheduleView==='date'&&app.date===date)
+      root.querySelector('#schedule-date')?.focus();
+  }
+  function showWeeklyForm() {
+    app.scheduleView='week';
+    app.weeklyFormOpen=true;
     showPage('schedule');
+    root.querySelector('#quick-week select')?.focus();
   }
   function canEdit(next) {
     return requireCapability('schedule.write',next,t("Ingresá con tu clave para editar el horario."));
@@ -501,6 +520,7 @@
     try {
       app.data.schedule=await getJSON('/schedule/blocks',{method:'POST',body:JSON.stringify(input)});
       app.quickDraft=null;
+      app.weeklyFormOpen=false;
       await load();
       toast(t("Bloque agregado de lunes a viernes."));
     } catch(error){
@@ -1092,10 +1112,12 @@
     hideHint();
     if (!pages.some(([name])=>name===page) && !['sound','updates'].includes(page) && !cap('schedule.write')) page='home';
     app.page = page;
+    let loading;
     if (page === 'simulator' && !DEMO && data().bootstrap) loadSimulation();
-    else if(page==='schedule'&&app.scheduleView==='date'&&!DEMO)loadDate();
+    else if(page==='schedule'&&app.scheduleView==='date'&&!DEMO)loading=loadDate();
     else render();
     window.scrollTo(0,0);
+    return loading;
   }
   async function classifyEvent(button){if(!cap('calendar.classify'))return;const kind=button.dataset.calendarKind,id=button.dataset.id;if(!window.confirm(`${t("¿Clasificar este evento como")} ${t(({closed:"Cierre",special:"Horario especial",informative:"Informativo"})[kind]||kind)}?`))return;try{await getJSON(`/calendar/events/${encodeURIComponent(id)}/classification`,{method:'POST',body:JSON.stringify({classification:kind,expectedVersion:Number(button.dataset.version)})});toast(t("Clasificación confirmada."));await load()}catch(e){toast(t("No se aplicó la clasificación: ")+e.message);if(e.status===409)await load()}}
   root.addEventListener('click',e=>{
@@ -1113,13 +1135,19 @@
     if(a){
       const action=a.dataset.act;
       if(action==='refresh')load();
-      if(action==='addWeekly'){
-        app.scheduleView='week';showPage('schedule');root.querySelector('#quick-week select')?.focus();
+      if(action==='addWeekly')showWeeklyForm();
+      if(action==='addByDate')showDate(crDate(new Date()),true);
+      if(action==='addBlock'){
+        if(app.scheduleView==='week')showWeeklyForm();
+        else if(app.dateSchedule?.date===app.date&&!app.dateSchedule.closed)openBlock(null,app.date);
+      }
+      if(action==='cancelWeekly'){
+        app.weeklyFormOpen=false;app.quickDraft=null;render();
+        root.querySelector('[data-act="addBlock"]')?.focus();
       }
       if(action==='goDate'||action==='dateView')showDate(a.dataset.date||(action==='goDate'?crDate(new Date()):app.date));
       if(action==='weekView'){app.scheduleView='week';render()}
       if(action==='editDate')openBlock(a.dataset.id,app.date);
-      if(action==='addDate')openBlock(null,app.date);
       if(action==='closure')openClosure();
       if(action==='deleteClosure')saveClosure(null,a.dataset.id);
       if(action==='soundCheck')showPage('sound');
@@ -1175,6 +1203,7 @@
   function refreshWhenIdle() {
     if(document.visibilityState==='visible'&&Date.now()-app.lastInteraction>1500&&!app.busy&&!dialogRoot.firstChild&&!app.preview&&
        !document.activeElement?.matches('input,select,summary')&&!root.querySelector('.music-history[open]')&&
+       !root.querySelector('.add-block-menu[open]')&&
        ![...root.querySelectorAll('.pilot-preview audio')].some(audio=>!audio.paused))load();
   }
   dialogRoot.addEventListener('change',e=>{
@@ -1262,7 +1291,20 @@
   document.addEventListener('focusin',event=>{const button=hintButton(event);if(button?.matches(':focus-visible'))showHint(button)});
   document.addEventListener('focusout',hideHint);
   document.addEventListener('scroll',hideHint,true);
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!hintBox.hidden)hideHint();else if(dialogRoot.firstChild)closeModal()}});
+  document.addEventListener('click',e=>{
+    const menu=root.querySelector('.add-block-menu[open]');
+    if(menu&&!menu.contains(e.target))menu.open=false;
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key!=='Escape')return;
+    const menu=root.querySelector('.add-block-menu[open]');
+    if(menu){
+      menu.open=false;
+      menu.querySelector('summary').focus();
+      hideHint();
+    }else if(!hintBox.hidden)hideHint();
+    else if(dialogRoot.firstChild)closeModal();
+  });
   setInterval(()=>{const c=document.getElementById('crclock');if(c)c.textContent=tFmt.format(new Date())},1000);
   if(DEMO){app.data=demoData();app.lastLoad=new Date();render()}else{render();load();setInterval(refreshWhenIdle,30000);setInterval(refreshToday,2500);
     setInterval(async()=>{if(app.page!=='updates'||app.updateBusy||dialogRoot.firstChild||
