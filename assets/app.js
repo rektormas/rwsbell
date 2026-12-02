@@ -229,7 +229,7 @@
       <section class="panel panel-pad next-notice"><p class="section-sub">${t("Próximo aviso")}</p><h2>${html(heading)}</h2>
       <p class="section-sub">${html(explanation)}</p><div class="actions" style="margin-top:14px">
       ${boot&&!DEMO?linkButton('goDate',t("Cambiar un día"),'primary'):''}
-      ${boot?linkButton('soundCheck',t("Escuchar una muestra")):''}${cap('audio.stop')?linkButton('stop',t("Cortar audio en curso"),'danger'):''}</div></section>
+      ${boot&&!publicSite?linkButton('soundCheck',t("Escuchar una muestra")):''}${cap('audio.stop')?linkButton('stop',t("Cortar audio en curso"),'danger'):''}</div></section>
       ${boot&&!DEMO?`<section class="panel panel-pad home-week"><h2 class="section-title">${t("Agregar al horario de lunes a viernes")}</h2>${quickForm()}</section>`:''}
       ${app.audioResult?`<p class="hint" id="audio-result" role="status">${html(app.audioResult)}</p>`:''}
       ${future.length?`<section class="upcoming-list"><h2 class="section-title">${t("Próximos bloques")}</h2>${future.slice(0,app.noticeLimit).map(entry).join('')}
@@ -840,8 +840,8 @@
     hideHint();
     const pageRenderer={home:upcoming,schedule:weekly,calendar:calendarPage,library,simulator,system,settings};
     root.innerHTML=`<div class="app">${sidebar()}<main class="main">${headingTop()}${pageRenderer[app.page]()}
-      <footer class="foot-note app-footer"><button type="button" class="btn compact" data-page="settings">${t("Ajustes")}</button>
-      ${DEMO?'':`<a href="/creditos?lang=${language}">${t("Créditos musicales")}</a>`}${data().bootstrap?.remote?`<a href="${html(data().bootstrap.remote.downloadsUrl+'?lang='+language)}">${t('Descargar para Mac')}</a>`:''}</footer></main>${navigation('mobile-nav')}</div>`;
+      ${publicSite?'':`<footer class="foot-note app-footer"><button type="button" class="btn compact" data-page="settings">${t("Ajustes")}</button>
+      ${DEMO?'':`<a href="/creditos?lang=${language}">${t("Créditos musicales")}</a>`}${data().bootstrap?.remote?`<a href="${html(data().bootstrap.remote.downloadsUrl+'?lang='+language)}">${t('Descargar para Mac')}</a>`:''}</footer>`}</main>${navigation('mobile-nav')}</div>`;
     applyButtonHints(root);
     if(app.page==='library')filterMusic();
     for(const audio of root.querySelectorAll('.pilot-preview audio'))audio.volume=0.2;
