@@ -32,7 +32,7 @@
   const DEMO = publicSite || urlParams.get('demo') === '1' || location.protocol === 'file:';
   const app = {
     page:'home', busy:false, error:null, data:null, demo:DEMO, lastLoad:null,
-    startDate:crDate(new Date()), simDate:crDate(new Date()), simTime:'07:45', selectedGenre:t("Todas"),
+    occurrencesDay:null, refreshingToday:false, simDate:crDate(new Date()), simTime:'07:45', selectedGenre:t("Todas"),
     simSample:true, simulation:null, simRequest:0, audioResult:'', audioTesting:false,
     noticeLimit:7, afterLogin:null, editing:false, preview:null,
     scheduleView:'week', date:crDate(new Date()), dateSchedule:null, dateError:null, musicSearch:'', musicGenre:'', musicBusy:false, musicJob:null, calendarBusy:false, quickDraft:null, lastInteraction:0, updateBusy:false
@@ -92,9 +92,10 @@
   function addDays(s, n){const d=new Date(s+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10)}
   function asDate(s){if(s===null||s===undefined||s==='')return null;const d=new Date(s);return Number.isNaN(d.getTime())?null:d}
   function clock(s){const d=asDate(s);return d?hFmt.format(d):'—'}
+  function exactClock(s){const d=asDate(s);return d?tFmt.format(d):'—'}
   function day(s){const d=asDate(s);return d?dFmt.format(d):'—'}
   function fullTime(s){const d=asDate(s);return d?`${dFmt.format(d)} · ${tFmt.format(d)}`:'—'}
-  function stateLabel(v){return ({scheduled:t("Programado"),pending:t("Por planificar"),retired:t("Retirado"),played:t("Reproducido"),skipped:t("Cancelado"),cancelled:t("Cancelado"),missed:t("No ejecutado"),playing:t("Reproduciendo"),ready:t("Disponible"),error:'Error',unavailable:t("No disponible"),synced:t("Sincronizado"),syncing:t("Sincronizando"),stale:t("Desactualizado"),closed:t("Cerrado"),active:t("Activo")}[v]||v||t("Desconocido"))}
+  function stateLabel(v){return ({scheduled:t("Programado"),pending:t("Por planificar"),retired:t("Retirado"),played:t("Reproducido"),skipped:t("Cancelado"),cancelled:t("Cancelado"),missed:t("No ejecutado"),playing:t("Reproduciendo"),stopped:t("Detenido"),disabled:t("Desactivado"),ready:t("Disponible"),error:'Error',unavailable:t("No disponible"),synced:t("Sincronizado"),syncing:t("Sincronizando"),stale:t("Desactualizado"),closed:t("Cerrado"),active:t("Activo")}[v]||v||t("Desconocido"))}
   function chip(v){let cls=['cancelled','skipped','error','missed','unavailable'].includes(v)?'error':['stale','syncing'].includes(v)?'warning':v==='scheduled'?'neutral':'';return `<span class="chip ${cls}">${html(stateLabel(v))}</span>`}
   function sameOriginLink(url){try{const target=new URL(url,location.href);return target.origin===location.origin?target.pathname+target.search:''}catch{return ''}}
   function timeFromCR(date, hm){if(!/^\d{4}-\d\d-\d\d$/.test(date)||!/^\d\d:\d\d$/.test(hm))throw new Error(t("Fecha u hora inválida"));return `${date}T${hm}:00-06:00`}
@@ -122,25 +123,26 @@
     return {bootstrap:{apiVersion:1,serverTime:timeFromCR(date,'07:40'),timezone:TZ,user:{id:'demo-director',displayName:t("Dirección (demo)"),role:'operator'},system:{player:'ready',audioOutput:{name:t("Parlante escolar (ejemplo)"),available:true},calendar:{state:'synced',lastSyncAt:timeFromCR(date,'07:35')},library:{readyTracks:5,readySignatures:1}},capabilities:['occurrences.read','occurrences.act','library.read']},occurrences:{items:occ,timezone:TZ},schedule:{timezone:TZ,version:1,weekly:[{id:'morning-01',day:'monday',time:'08:00',label:t("Inicio de clase"),enabled:true},{id:'morning-02',day:'monday',time:'09:40',label:t("Inicio de clase"),enabled:true},{id:'morning-03',day:'monday',time:'11:20',label:t("Inicio de clase"),enabled:true}],dateOverrides:[{date:closedDate,kind:'closed',reason:t("Cierre de ejemplo (demostración)"),source:'google-calendar'}]},library:{items:lib},calendar:{state:'synced',calendarName:t("Calendario escolar (ejemplo)"),lastSyncAt:timeFromCR(date,'07:35'),nextCheckAt:timeFromCR(date,'07:50'),cachedThrough:addDays(date,30),appliedEvents:1,lastError:null},signatures:{items:[{id:'signature-01',title:t("Llamado escolar de ejemplo"),status:'ready'}]},logs:{items:[]}};
   }
   function data(){return app.data||{bootstrap:null,occurrences:{items:[]},schedule:{weekly:[],dateOverrides:[]},library:{items:[]},calendar:null,signatures:{items:[]},logs:{items:[]}}}
+  function occurrencePath(date){return `/occurrences?from=${date}&to=${addDays(date,2)}`}
   async function load(){
     if(app.busy)return;app.busy=true;app.error=null;
     if(DEMO){app.data=demoData();app.lastLoad=new Date();app.busy=false;render();return}
     try{
       const boot=await getJSON('/bootstrap');
       if(boot.timezone!==TZ)throw new Error(t("La zona horaria del servidor no es America/Costa_Rica"));
-      const end=addDays(app.startDate,7);
-      const req=[['occurrences',`/occurrences?from=${app.startDate}&to=${end}`],['schedule','/schedule'],['library','/library'],['calendar','/calendar/status'],['signatures','/signatures'],['logs','/logs'],...(!boot.remote?[['update','/updates']]:[]),...(boot.capabilities?.includes('calendar.classify')?[['calendarEvents','/calendar/events']]:[])];
+      const today=crDate(new Date());
+      const req=[['occurrences',occurrencePath(today)],['schedule','/schedule'],['library','/library'],['calendar','/calendar/status'],['signatures','/signatures'],['logs','/logs'],...(!boot.remote?[['update','/updates']]:[]),...(boot.capabilities?.includes('calendar.classify')?[['calendarEvents','/calendar/events']]:[])];
       const results=await Promise.allSettled(req.map(([,path])=>getJSON(path)));
       const parts={bootstrap:boot};const warnings=[];
       results.forEach((r,i)=>{if(r.status==='fulfilled')parts[req[i][0]]=r.value;else if(i<4)warnings.push(`${req[i][0]}: ${r.reason.message}`)});
       // No stale data is fabricated when an endpoint is absent.
-      app.data=parts;app.error=warnings.length?`${t("Algunas secciones todavía no están disponibles:")} ${warnings.join(' · ')}`:null;app.lastLoad=new Date();
+      app.data=parts;app.occurrencesDay=parts.occurrences?today:null;app.error=warnings.length?`${t("Algunas secciones todavía no están disponibles:")} ${warnings.join(' · ')}`:null;app.lastLoad=new Date();
     }catch(e){app.error=e.status?e.message:t("No se pudo conectar al servicio de RWS.");app.data=null}
     finally{app.busy=false;if(app.page==='schedule'&&app.scheduleView==='date')await loadDate();else render()}
   }
   const buttonHints={
     calendar:"Vincular el calendario escolar, sincronizar y ver los cierres.",addSong:"Agregar música desde un archivo o un catálogo revisado.",removeSong:"Dejar de usar esta canción en la rotación.",restoreSong:"Volver a incluir esta canción en la rotación.",calendarSync:"Consultar ahora los eventos del calendario vinculado.",calendarConnect:"Vincular la cuenta de Google con permiso de lectura.",home:"Ver el próximo aviso de la escuela.",schedule:"Cargar el horario semanal y hacer cambios por fecha.",library:"Escuchar firmas y canciones, y ver qué sonó.",
-    goDate:"Modificar un bloque o agregar uno que suene en una sola fecha.",saveWeek:"Guardar este bloque para todos los lunes a viernes.",addDate:"Programar un bloque adicional para la fecha elegida.",
+    goDate:"Modificar un bloque o agregar uno que suene en una sola fecha.",addWeekly:"Abrir el horario semanal y agregar un bloque.",saveWeek:"Guardar este bloque para todos los lunes a viernes.",addDate:"Programar un bloque adicional para la fecha elegida.",
     closure:"Marcar uno o varios días sin timbres, como feriados o vacaciones.",deleteClosure:"Volver a habilitar el horario de las fechas de este cierre.",
     soundCheck:"Escuchar una muestra del timbre y comprobar que se oye en esta Mac.",stop:"Cortar lo que está sonando ahora en la Mac de la escuela. Los avisos futuros siguen programados.",
     login:"Ingresar para editar el horario y controlar el sonido de la escuela.",logout:"Salir de la administración en esta ventana.",refresh:"Consultar los datos actuales de la Mac.",
@@ -202,38 +204,113 @@
     const permission=DEMO||cap('occurrences.act');
     const status=occ.status||'scheduled';
     const cancelled=['skipped','cancelled'].includes(status);
-    const notices=(occ.notices||[]).map(n=>`<div class="notice ${n.kind==='first'?'first':'second'}"><div class="row-between"><strong>${t("Aviso")} ${n.kind==='first'?t("A · 5 min antes"):t("B · al inicio")}</strong>${chip(n.status)}</div>
-      <small>${t("Empieza")} ${clock(n.playAt)} ${t("· Termina")} ${clock(n.targetEndAt)}</small>
-      <small>${html(signatureName(n.signatureId))} · ${html(track(n.trackId)?.title||t("Música por asignar"))}</small></div>`).join('');
-    return `<article class="panel occur-card"><div class="occur-top"><div><h3>${html(displayBlockName(occ.label,occ.type))} · ${clock(occ.targetStartAt)}</h3><div class="occur-meta">${day(occ.targetStartAt)}</div></div>${chip(status)}</div>
-      <details><summary data-hint="${t("Ver la firma, la música y los tiempos de los dos avisos.")}">${t("Ver los dos avisos")}</summary><div class="notice-list">${notices}</div></details>
+    const notices=(occ.notices||[]).map(n=>`<div class="notice ${n.kind==='first'?'first':'second'}"><div class="row-between"><strong>${html(bellLabel(n.kind))}</strong>${chip(n.status)}</div>
+      ${n.status==='disabled'?'' : `<small>${t("Empieza")} ${exactClock(n.playAt)} ${t("· Termina")} ${clock(n.targetEndAt)}</small>
+      <small>${html(signatureName(n.signatureId))} · ${html(track(n.trackId)?.title||t("Música por asignar"))}</small>`}</div>`).join('');
+    return `<article class="panel occur-card"><div class="occur-top"><div><h3>${html(displayBlockName(occ.label,occ.type))} · ${clock(occ.targetStartAt)}</h3>${occ.oneOff?`<div class="occur-meta">${t("Solo esta fecha")}</div>`:''}</div>${chip(status)}</div>
+      <details><summary data-hint="${t("Ver la firma, la música y los tiempos de los dos avisos.")}">${t("Cómo sonarán los avisos")}</summary><div class="notice-list">${notices}</div></details>
       ${permission&&!occ.closed?`<div class="actions" style="margin-top:12px">${!cancelled?`${DEMO?`<button class="btn compact" data-occur-action="move" data-id="${html(occ.id)}">${t("Cambiar solo este día")}</button>`:`<button class="btn compact" data-act="goDate" data-date="${html(crDate(asDate(occ.targetStartAt)))}">${t("Editar este día")}</button>`}<button class="btn compact" data-occur-action="skip" data-id="${html(occ.id)}">${t("Omitir")}</button>`:''}
       ${cancelled||occ.source==='manual'?`<button class="btn compact" data-occur-action="restore" data-id="${html(occ.id)}">${t("Restaurar")}</button>`:''}</div>`:''}</article>`;
   }
 
-  function upcoming() {
+  function bellLabel(kind) {
+    return `${t("Aviso")} ${kind==='first'?'A':'B'}`;
+  }
+  function bellBlock(label,time) {
+    return time?`${label} · ${clock(time)}`:label;
+  }
+  function todayNotices(items=occurrences()) {
+    return items.flatMap(item=>(item.notices||[]).map(notice=>({item,notice})));
+  }
+  function todayCard() {
     const boot=data().bootstrap;
     const current=Date.now();
     const today=crDate(new Date());
+    const notices=todayNotices();
+    const response=data().occurrences;
+    const playing=response&&Object.hasOwn(response,'playback')?response.playback:
+      notices.find(({notice})=>notice.status==='playing')?.notice;
+    const next=notices.filter(({item,notice})=>!item.closed&&notice.status==='scheduled'&&asDate(notice.playAt)&&
+      crDate(asDate(notice.playAt))===today&&Date.parse(notice.playAt)>=current-3000)
+      .sort((a,b)=>Date.parse(a.notice.playAt)-Date.parse(b.notice.playAt))[0];
+    const activeItem=playing?notices.find(({notice})=>notice.id===playing.id)?.item:null;
+    const featured=playing||next?.notice;
+    const block=playing?activeItem:next?.item;
+    if(featured){
+      const label=displayBlockName(featured.blockLabel||block?.label||t("Inicio de clase"),block?.type);
+      const blockTime=featured.blockStartAt||block?.targetStartAt;
+      const blockDate=blockTime&&crDate(asDate(blockTime));
+      const context=`${bellBlock(label,blockTime)}${blockDate&&blockDate!==today?' · '+day(blockTime):''}`;
+      const song=track(featured.trackId)?.title;
+      const sequence=(block?.notices||[featured]).map(notice=>{
+        const currentBell=notice.id===featured.id;
+        const title=track(notice.trackId)?.title;
+        const timing=notice.playAt?t("Empieza a las {start} · final previsto a las {end}",{
+          start:exactClock(notice.playAt),end:clock(notice.targetEndAt),
+        }):notice.targetEndAt?t("Final previsto a las {end}",{end:clock(notice.targetEndAt)}):'';
+        return `<li ${currentBell?'aria-current="step"':''}><div class="row-between">
+          <strong>${html(bellLabel(notice.kind))}</strong>
+          ${currentBell?`<span class="chip neutral">${playing?t("Sonando ahora"):t("Siguiente")}</span>`:chip(notice.status)}</div>
+          ${timing?`<small>${html(timing)}</small>`:''}
+          ${title&&title!==song?`<small>${html(title)}</small>`:''}</li>`;
+      }).join('');
+      return `<p class="section-sub today-kicker">${playing?t("Sonando ahora"):t("Próximo aviso")}</p>
+        <h2>${html(song||t("Música por asignar"))}</h2><p class="today-context">${html(context)}</p>
+        <ol class="today-sequence" aria-label="${t("Avisos del bloque")}">${sequence}</ol>
+        ${playing&&cap('audio.stop')?`<button type="button" class="btn danger" data-act="stop" data-id="${html(playing.id)}">${t("Detener este aviso")}</button>`:''}`;
+    }
     const localClosure=(data().schedule?.closures||[]).find(item=>item.from<=today&&item.to>=today);
     const calendarClosure=(data().schedule?.dateOverrides||[]).find(item=>item.kind==='closed'&&item.date===today);
-    const future=occurrences().filter(item=>!item.closed&&Date.parse(item.targetStartAt)>current);
-    const next=future.flatMap(item=>(item.notices||[]).map(notice=>({item,notice})))
-      .filter(({notice})=>notice.status==='scheduled'&&Date.parse(notice.playAt)>current)
-      .sort((a,b)=>Date.parse(a.notice.playAt)-Date.parse(b.notice.playAt))[0];
     const hasSchedule=!!(occurrences().length||data().schedule?.weekly?.length||data().schedule?.dateOverrides?.some(item=>item.kind==='special'));
-    const heading=localClosure||calendarClosure?t("Hoy no hay timbres"):!boot?t("Buscando el servicio de RWS…"):!hasSchedule?t("Sin horario cargado"):next?`${clock(next.notice.playAt)} · ${displayBlockName(next.item.label,next.item.type)}`:t("Sin avisos próximos");
-    const explanation=(localClosure||calendarClosure)?.reason||(next?`${day(next.notice.playAt)} ${t("· Aviso")} ${next.notice.kind==='first'?'A':'B'} ${t("· termina a las")} ${clock(next.notice.targetEndAt)}`:
-      hasSchedule?t("Revisá los bloques y el audio disponibles."):t("Agregá un bloque para programar los avisos de la escuela."));
+    const heading=localClosure||calendarClosure?t("Hoy no hay timbres"):!boot?t("Buscando el servicio de RWS…"):!hasSchedule?t("Sin horario cargado"):t("No quedan avisos programados para hoy");
+    const explanation=(localClosure||calendarClosure)?.reason||(!hasSchedule&&boot?t("Agregá un bloque para programar los avisos de la escuela."):'');
+    return `<h2>${html(heading)}</h2>${explanation?`<p class="section-sub">${html(explanation)}</p>`:''}`;
+  }
+  let renderedTodayCard='';
+  function upcoming() {
+    const boot=data().bootstrap;
+    const current=new Date();
+    const today=crDate(current);
+    const future=occurrences().filter(item=>!item.closed&&Date.parse(item.targetStartAt)>current.getTime()&&crDate(asDate(item.targetStartAt))===today);
+    renderedTodayCard=todayCard();
     return `${pageTitle(t("Hoy"),t("Avisos de la escuela"))}
-      <section class="panel panel-pad next-notice"><p class="section-sub">${t("Próximo aviso")}</p><h2>${html(heading)}</h2>
-      <p class="section-sub">${html(explanation)}</p><div class="actions" style="margin-top:14px">
-      ${boot&&!DEMO?linkButton('goDate',t("Cambiar un día"),'primary'):''}
-      ${boot&&!publicSite?linkButton('soundCheck',t("Escuchar una muestra")):''}${cap('audio.stop')?linkButton('stop',t("Cortar audio en curso"),'danger'):''}</div></section>
-      ${boot&&!DEMO?`<section class="panel panel-pad home-week"><h2 class="section-title">${t("Agregar al horario de lunes a viernes")}</h2>${quickForm()}</section>`:''}
+      <section class="panel panel-pad next-notice"><div id="today-status" aria-live="polite">${renderedTodayCard}</div>
+      ${boot&&!DEMO?`<div class="actions today-actions">
+      ${(!boot.remote||cap('schedule.write'))?linkButton('addWeekly',t("Agregar al horario de lunes a viernes"),'compact'):''}
+      ${linkButton('goDate',t("Cambiar un día"),'compact')}
+      ${linkButton('soundCheck',t("Escuchar una muestra"),'compact')}</div>`:''}</section>
       ${app.audioResult?`<p class="hint" id="audio-result" role="status">${html(app.audioResult)}</p>`:''}
-      ${future.length?`<section class="upcoming-list"><h2 class="section-title">${t("Próximos bloques")}</h2>${future.slice(0,app.noticeLimit).map(entry).join('')}
+      ${future.length?`<section class="upcoming-list"><h2 class="section-title">${t("Próximos bloques de hoy")}</h2>${future.slice(0,app.noticeLimit).map(entry).join('')}
       ${future.length>app.noticeLimit?linkButton('showMore',t("Ver más"),'compact'):''}</section>`:''}`;
+  }
+  async function refreshToday(){
+    if(app.page!=='home'||document.visibilityState!=='visible'||dialogRoot.firstChild||app.busy||app.refreshingToday||!data().bootstrap)return;
+    const now=new Date(), today=crDate(now);
+    if(app.occurrencesDay!==today&&app.occurrencesDay!==null){await load();return}
+    const snapshot=app.data;
+    const due=todayNotices().some(({notice})=>{
+      if(notice.status==='playing')return true;
+      const until=Date.parse(notice.playAt)-now.getTime();
+      return notice.status==='scheduled'&&until>=-15000&&until<=3000;
+    });
+    if(!snapshot.occurrences?.playback&&!due)return;
+    app.refreshingToday=true;
+    try {
+      const result=await getJSON(occurrencePath(today),{timeout:5500});
+      if(app.data!==snapshot)return;
+      snapshot.occurrences=result;
+      const status=document.getElementById('today-status');
+      if(!status||dialogRoot.firstChild)return;
+      const nextCard=todayCard();
+      if(nextCard===renderedTodayCard)return;
+      const focused=status.contains(document.activeElement);
+      status.innerHTML=renderedTodayCard=nextCard;
+      applyButtonHints(status);
+      if(focused){
+        const nextButton=status.querySelector('button');
+        if(nextButton)nextButton.focus({preventScroll:true});
+      }
+    }catch{}finally{app.refreshingToday=false}
   }
 
   function keyValue(k,v){return `<div class="kv"><span class="hint">${html(k)}</span><strong style="font-size:12px;text-align:right">${nice(v)}</strong></div>`}
@@ -288,10 +365,54 @@
     const label=String(value||'').trim(), fallback=blockTypes[type].label;
     return !label||label===t(fallback)?fallback:label;
   }
+  const bellKinds=['first','second'];
+  function bellRule(options,kind) {
+    return options?.[kind]||{enabled:true,endBeforeMinutes:kind==='first'?5:0};
+  }
+  function bellEnd(time,minutes) {
+    const [hours,mins]=time.split(':').map(Number);
+    const end=hours*60+mins-minutes;
+    const safe=(end+1440)%1440;
+    const value=[Math.floor(safe/60),safe%60].map(n=>String(n).padStart(2,'0')).join(':');
+    return end<0?t("{time} del día anterior",{time:value}):value;
+  }
+  function bellSummary(time,options) {
+    const slots=bellKinds.filter(kind=>bellRule(options,kind).enabled).map(kind=>
+      `${bellLabel(kind)} ${bellEnd(time,bellRule(options,kind).endBeforeMinutes)}`);
+    return slots.length?`${t("Final previsto")} · ${slots.join(' · ')}`:t("Sin avisos en este bloque");
+  }
+  function bellOptionsFields(time,options) {
+    return `<fieldset class="bell-options"><legend class="field-label">${t("Avisos del bloque")}</legend>
+      <p class="hint">${t("Los dos avisos usan la misma canción, con fragmentos distintos. RWS calcula cuándo empezar según la duración del aviso.")}</p>
+      ${bellKinds.map(kind=>{
+        const rule=bellRule(options,kind);
+        return `<div class="bell-option"><label class="bell-toggle"><input type="checkbox" name="notice-${kind}-enabled" ${rule.enabled?'checked':''}> ${html(bellLabel(kind))}</label>
+          <label class="bell-minutes"><span>${t("Minutos antes para terminar")}</span><input type="number" class="field" name="notice-${kind}-minutes" min="0" max="60" step="1" required value="${html(rule.endBeforeMinutes)}" ${rule.enabled?'':'disabled'}></label>
+          <output data-bell-end="${kind}">${html(rule.enabled?t("Termina a las {time}",{time:bellEnd(time,rule.endBeforeMinutes)}):t("Desactivado"))}</output></div>`;
+      }).join('')}
+      <p class="hint">${t("0 hace que el aviso termine a la hora del bloque.")}</p></fieldset>`;
+  }
+  function readBellOptions(form) {
+    return Object.fromEntries(bellKinds.map(kind=>[kind,{
+      enabled:form.elements.namedItem(`notice-${kind}-enabled`).checked,
+      endBeforeMinutes:Number(form.elements.namedItem(`notice-${kind}-minutes`).value),
+    }]));
+  }
+  function updateBellPreview(form) {
+    const time=timeValue(new FormData(form));
+    const options=readBellOptions(form);
+    for(const kind of bellKinds){
+      const rule=options[kind],input=form.elements.namedItem(`notice-${kind}-minutes`);
+      input.disabled=!rule.enabled;
+      form.querySelector(`[data-bell-end="${kind}"]`).textContent=rule.enabled&&input.validity.valid?
+        t("Termina a las {time}",{time:bellEnd(time,rule.endBeforeMinutes)}):rule.enabled?'—':t("Desactivado");
+    }
+  }
   function rememberQuickDraft(form){
     const fields=new FormData(form), type=fields.get('type'), label=String(fields.get('label'));
     app.quickDraft={type,time:timeValue(fields),label,defaultLabel:isDefaultLabel(label,blockTypes[type].label),
-      timePicked:form.dataset.timePicked==='true'};
+      timePicked:form.dataset.timePicked==='true',bellOptions:readBellOptions(form),
+      optionsOpen:form.querySelector('.quick-bells').open};
   }
   function quickForm() {
     const draft=app.quickDraft||{type:'class',time:blockTypes.class.time,defaultLabel:true};
@@ -302,6 +423,7 @@
       <label><span class="field-label">${t("Momento")}</span><select class="field" name="type">${Object.entries(blockTypes).map(([key,item])=>`<option value="${key}" ${key===draft.type?'selected':''}>${html(t(item.label))}</option>`).join('')}</select></label>
       <label><span class="field-label">${t("Nombre (opcional)")}</span><input class="field" name="label" maxlength="80" value="${html(label)}"></label>
       <button class="btn primary" type="submit" data-hint="${t(buttonHints.saveWeek)}">${t("Agregar bloque")}</button>
+      <details class="quick-bells" ${draft.optionsOpen?'open':''}><summary>${t("Configurar avisos A y B")}</summary>${bellOptionsFields(draft.time,draft.bellOptions)}</details>
       <p class="hint form-message" role="status" data-block-message></p>
     </form>`;
   }
@@ -315,7 +437,8 @@
     const rows=blocks.map(block=>`<article class="schedule-row">
       <strong class="schedule-time">${html(block.time)}</strong><div><h3>${html(displayBlockName(block.label,block.type))}</h3>
       <p class="item-sub">${html(t(blockTypes[block.type]?.label || 'Otro momento'))} · ${html(defaultDays.every(d=>block.days.includes(d))&&block.days.length===5?t("Lunes a viernes"):block.days.map(day=>t(weekdayLabels[day])).join(' · '))}</p>
-      <p class="item-sub">${html(signatureName(block.signatureId))} · ${html(songName(block.songId))}</p></div>
+      <p class="item-sub">${html(signatureName(block.signatureId))} · ${html(songName(block.songId))}</p>
+      <p class="item-sub">${html(bellSummary(block.time,block.bellOptions))}</p></div>
       <button type="button" class="btn compact" data-edit-block="${html(block.id)}">${t("Editar")}<span class="sr-only"> ${html(displayBlockName(block.label,block.type))}</span></button></article>`).join('');
     return `${pageTitle(t("Horarios"),t("Hora de Costa Rica"))}${scheduleTabs()}
       ${app.scheduleView==='date'?datePage():`<section class="panel panel-pad"><h2 class="section-title">${t("Lunes a viernes")}</h2>
@@ -327,7 +450,8 @@
     const closures=(data().schedule?.closures||[]).filter(item=>item.to>=crDate(new Date()));
     const calendarClosures=(data().schedule?.dateOverrides||[]).filter(item=>item.kind==='closed'&&item.date>=crDate(new Date()));
     const rows=schedule?.items.map(block=>`<article class="schedule-row"><strong class="schedule-time">${html(block.start)}</strong>
-      <div><h3>${html(displayBlockName(block.label,block.type))}</h3><p class="item-sub">${html(signatureName(block.signatureId))} · ${html(songName(block.songId))}${block.oneOff?t(" · Solo este día"):block.dayEdited?t(" · Cambio por fecha"):''}${block.skipped?t(" · Omitido"):''}</p></div>
+      <div><h3>${html(displayBlockName(block.label,block.type))}</h3><p class="item-sub">${html(signatureName(block.signatureId))} · ${html(songName(block.songId))}${block.oneOff?t(" · Solo este día"):block.dayEdited?t(" · Cambio por fecha"):''}${block.skipped?t(" · Omitido"):''}</p>
+      <p class="item-sub">${html(bellSummary(block.start,block.bellOptions))}</p></div>
       <button class="btn compact" type="button" data-act="editDate" data-id="${html(block.id)}">${t("Editar")}</button></article>`).join('');
     return `<section class="panel panel-pad"><div class="date-controls"><label><span class="field-label">${t("Elegí el día")}</span>
       <input id="schedule-date" class="field" type="date" value="${html(app.date)}"></label>
@@ -367,7 +491,7 @@
     const defaults=blockTypes[type];
     const input={action:'create',expectedVersion:data().schedule?.version||1,block:{
       type,time:timeValue(fields),label:savedLabel(fields.get('label'),type),days:defaultDays,
-      signatureId:defaults.signature||null,songId:null,
+      signatureId:defaults.signature||null,songId:null,bellOptions:readBellOptions(form),
     }};
     rememberQuickDraft(form);
     if(!canEdit(()=>document.querySelector('#quick-week button[type="submit"]')?.focus()))return;
@@ -405,7 +529,7 @@
       <div><label><span class="field-label">${t("Canción")}</span><select name="songId" class="field">${option('',t("Rotación automática"),block.songId||'')}
       ${block.songId&&!songs.some(song=>song.id===block.songId)?option(block.songId,t("Canción no disponible"),block.songId):''}
       ${songs.map(song=>option(song.id,`${song.title}${song.artist?' · '+song.artist:''}`,block.songId)).join('')}</select></label><button class="btn compact" type="button" data-act="previewBlockSong">${t("Escuchar canción")}</button></div></div>
-      <p class="hint">${t("Se aplica al guardar. A termina cinco minutos antes y B a la hora indicada.")}</p>
+      ${bellOptionsFields(block.time,block.bellOptions)}
       <p class="hint form-message" role="status" data-block-message></p>
       <div class="form-actions">${saved&&date?(block.oneOff?linkButton('deleteDate',t("Eliminar este bloque"),'danger'):block.dayEdited?linkButton('resetDate',t("Volver al horario semanal")):''):saved?linkButton('deleteBlock',t("Eliminar bloque"),'danger'):''}
       <button type="button" class="btn" data-act="closeModal">${t("Cancelar")}</button><button type="submit" class="btn primary">${t("Guardar bloque")}</button></div></form>`);
@@ -418,7 +542,7 @@
     const message=form.querySelector('[data-block-message]');
     const payload={expectedVersion:Number(form.dataset.version),action:action||(id?'update':'create'),id:id||undefined,...(date?{date}:{})};
     if (!action) {
-      payload.block={type:fields.get('type'),label:savedLabel(fields.get('label'),fields.get('type')),time:timeValue(fields),days:fields.getAll('days'),signatureId:fields.get('signatureId')||null,songId:fields.get('songId')||null};
+      payload.block={type:fields.get('type'),label:savedLabel(fields.get('label'),fields.get('type')),time:timeValue(fields),days:fields.getAll('days'),signatureId:fields.get('signatureId')||null,songId:fields.get('songId')||null,bellOptions:readBellOptions(form)};
       if (!date&&!payload.block.days.length) { message.textContent=t("Elegí al menos un día."); return; }
       if (!form.reportValidity()) return;
     }
@@ -616,7 +740,7 @@
       <p class="hint" id="no-music-results" hidden>${songs.length?t("No hay coincidencias con esta búsqueda."):t("Todavía no hay canciones disponibles.")}</p></section>
       ${removed.length?`<details class="panel panel-pad secondary-panel removed-songs"><summary>${t("Canciones quitadas (")}${removed.length})</summary>${removed.map(song=>`<div class="item row-between"><span>${html(song.title)}</span><button type="button" class="btn compact" data-act="restoreSong" data-id="${html(song.id)}">${t("Recuperar")}</button></div>`).join('')}</details>`:''}
       <details class="panel panel-pad secondary-panel music-history"><summary data-hint="${t("Ver fecha, hora y bloque de los avisos que sonaron.")}">${t("Historial de timbres")}</summary>
-      ${history.length?`<ul>${history.map(item=>`<li><strong>${html(item.title||t("Grabación local"))}</strong><span>${day(item.at)} · ${clock(item.at)}${item.blockLabel?' · '+html(item.blockLabel):''}${item.kind?t(" · Aviso ")+(item.kind==='first'?'A':'B'):''}</span></li>`).join('')}</ul>`:`<p class="hint">${t("Todavía no se registraron timbres reproducidos.")}</p>`}</details>`;
+      ${history.length?`<ul>${history.map(item=>`<li><strong>${html(item.title||t("Grabación local"))}</strong><span>${day(item.at)} · ${html(t("Empezó a las {time}",{time:exactClock(item.at)}))}${item.blockLabel?' · '+html(bellBlock(displayBlockName(item.blockLabel),item.blockStartAt)):''}${item.kind?' · '+html(bellLabel(item.kind)):''}</span></li>`).join('')}</ul>`:`<p class="hint">${t("Todavía no se registraron timbres reproducidos.")}</p>`}</details>`;
   }
   function openRemove(id){
     if(!requireCapability('library.write',()=>openRemove(id),t("Ingresá con tu clave para editar la biblioteca.")))return;
@@ -858,7 +982,27 @@
     try{const resp=await getJSON(`/occurrences/${encodeURIComponent(id)}/actions`,{method:'POST',body:JSON.stringify(payload)});if(!resp.occurrence)throw new Error(t("La respuesta no confirmó la ocurrencia actualizada."));const items=app.data.occurrences.items;const at=items.findIndex(x=>x.id===id);if(at>=0)items[at]=resp.occurrence;closeModal();render();toast(t("Cambio confirmado por la iMac."));app.busy=false;}
     catch(e){app.busy=false;if(e.status===409){closeModal();toast(t("Este horario fue modificado. Actualizando información…"));await load()}else{toast(`${t("No se aplicó el cambio:")} ${e.message}`)}}
   }
-  async function stopAudio(){if(DEMO||!cap('audio.stop'))return;if(!window.confirm(t("¿Cortar el timbre que esté sonando ahora? Los próximos timbres siguen programados.")))return;try{const r=await getJSON('/audio/stop',{method:'POST',body:JSON.stringify({requestId:globalThis.crypto?.randomUUID?.()||''})});toast(t("Orden de detener audio confirmada."));await load()}catch(e){toast(t("No se confirmó la orden: ")+e.message)}}
+  function openStop(noticeId) {
+    if(DEMO||!cap('audio.stop'))return;
+    modal(`<h2 id="modal-title">${t("¿Detener el sonido?")}</h2><p>${t("Se detendrá el audio en curso. Los próximos avisos siguen programados.")}</p>
+      <p class="hint" role="status" data-stop-message></p><div class="form-actions">${linkButton('closeModal',t("Volver"))}
+      <button type="button" class="btn danger" data-act="confirmStop" data-id="${html(noticeId||'')}">${t("Detener audio")}</button></div>`);
+    dialogRoot.querySelector('[data-act="closeModal"]').focus();
+  }
+  async function stopAudio(button){
+    if(button.disabled)return;
+    button.disabled=true;
+    try{
+      const result=await getJSON('/audio/stop',{method:'POST',body:JSON.stringify({noticeId:button.dataset.id||undefined})});
+      closeModal();
+      toast(t(result.result==='idle'?"Ya no hay audio sonando.":result.result==='changed'?"Ese aviso ya terminó.":"Se envió la orden de detener el audio."));
+      await load();
+    }catch(error){
+      const message=dialogRoot.querySelector('[data-stop-message]');
+      if(message)message.textContent=t("No se confirmó la orden: ")+error.message;
+      button.disabled=false;
+    }
+  }
   function openLogin(message='') {
     modal(`<h2 id="modal-title">${t("Ingresar con clave")}</h2>${message?`<p class="hint">${html(message)}</p>`:''}
       <form id="login-form"><label><span class="field-label">${t("Clave")}</span><input class="field" type="password" name="password" required autocomplete="current-password"></label>
@@ -934,6 +1078,9 @@
     if(a){
       const action=a.dataset.act;
       if(action==='refresh')load();
+      if(action==='addWeekly'){
+        app.scheduleView='week';showPage('schedule');root.querySelector('#quick-week select')?.focus();
+      }
       if(action==='goDate'||action==='dateView')showDate(a.dataset.date||(action==='goDate'?crDate(new Date()):app.date));
       if(action==='weekView'){app.scheduleView='week';render()}
       if(action==='editDate')openBlock(a.dataset.id,app.date);
@@ -945,7 +1092,7 @@
       if(action==='login'||action==='unlockSound')openLogin();
       if(action==='logout')logout();
       if(action==='showMore'){app.noticeLimit+=12;render()}
-      if(action==='stop')stopAudio();
+      if(action==='stop')openStop(a.dataset.id);
       if(action==='checkUpdate')checkUpdate();
       if(action==='installUpdate')checkUpdate(true);
       if(action==='addSong')openAddSong();
@@ -966,12 +1113,13 @@
   root.addEventListener('focusin',markInteraction);
   root.addEventListener('input',e=>{
     markInteraction();
-    if(e.target.form?.id==='quick-week')rememberQuickDraft(e.target.form);
+    if(e.target.form?.id==='quick-week'){updateBellPreview(e.target.form);rememberQuickDraft(e.target.form)}
     if(e.target.id==='music-search'){app.musicSearch=e.target.value;filterMusic()}
   });
   root.addEventListener('change',e=>{
     if(e.target.form?.id==='quick-week'){
       updateBlockFields(e.target.form,e.target);
+      updateBellPreview(e.target.form);
       rememberQuickDraft(e.target.form);
     }
     if(e.target.id==='schedule-date'&&e.target.value){app.date=e.target.value;loadDate()}
@@ -1007,7 +1155,9 @@
     if(['signatureId','songId'].includes(e.target.name))stopPreview();
     if(e.target.name==='signatureId')form.dataset.signaturePicked='true';
     updateBlockFields(form,e.target);
+    updateBellPreview(form);
   });
+  dialogRoot.addEventListener('input',e=>{if(e.target.form?.id==='block-form')updateBellPreview(e.target.form)});
   dialogRoot.addEventListener('click',e=>{
     const button=e.target.closest('[data-act]');
     const action=button?.dataset.act;
@@ -1020,6 +1170,7 @@
     if(action==='openSongFile')openAddSong('file');
     if(action==='calendarConnected'){closeModal();load()}
     if(action==='confirmAction'){e.preventDefault();const current=document.getElementById('action-form');if(current)actOnOccurrence(current)}
+    if(action==='confirmStop')stopAudio(button);
     if(action==='previewBlockSignature'&&form){
       const id=form.elements.namedItem('signatureId').value||data().signatures?.items?.find(item=>item.active)?.id;
       if(id)playPreview(`/signatures/${encodeURIComponent(id)}/preview`,button);
@@ -1076,7 +1227,7 @@
   document.addEventListener('scroll',hideHint,true);
   document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!hintBox.hidden)hideHint();else if(dialogRoot.firstChild)closeModal()}});
   setInterval(()=>{const c=document.getElementById('crclock');if(c)c.textContent=tFmt.format(new Date())},1000);
-  if(DEMO){app.data=demoData();app.lastLoad=new Date();render()}else{render();load();setInterval(refreshWhenIdle,30000);
+  if(DEMO){app.data=demoData();app.lastLoad=new Date();render()}else{render();load();setInterval(refreshWhenIdle,30000);setInterval(refreshToday,2500);
     setInterval(async()=>{if(app.page!=='settings'||app.updateBusy||dialogRoot.firstChild||
       !['installing','downloading'].includes(data().update?.job?.status))return;
       try{app.data.update=await getJSON('/updates');render()}catch{}

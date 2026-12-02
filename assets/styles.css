@@ -153,6 +153,26 @@ a{color:#236548}
 
 .primary-nav { display: grid; gap: 6px; }
 .next-notice h2 { margin: 6px 0; font-size: clamp(22px, 4vw, 34px); }
+.today-kicker { font-weight: 750; }
+.today-context { margin: 6px 0; font-weight: 750; }
+.today-sequence { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; list-style: none; margin: 14px 0 0; padding: 0; }
+.today-sequence li { border: 1px solid var(--line); border-radius: 10px; padding: 9px 12px; }
+.today-sequence li[aria-current] { background: #edf4e8; border-color: #bdcfb5; }
+.today-sequence small { display: block; margin-top: 5px; color: var(--muted); }
+.today-actions, #today-status .danger { margin-top: 14px; }
+.quick-bells { grid-column: 1 / -1; }
+.bell-options { border: 1px solid var(--line); border-radius: 12px; margin: 12px 0; padding: 10px 12px; min-width: 0; }
+.bell-options > p { margin: 4px 0; }
+.bell-option { display: grid; grid-template-columns: minmax(80px, .65fr) minmax(126px, 1fr) minmax(92px, 1fr); align-items: center; gap: 8px; margin: 8px 0; }
+.bell-option .bell-toggle { display: flex; gap: 6px; align-items: center; font-weight: 700; }
+.bell-option .bell-minutes { display: flex; gap: 6px; align-items: center; font-size: 12px; }
+.bell-option .bell-minutes input { width: 64px; }
+.bell-option output { font-size: 12px; color: var(--muted); }
+@media(max-width: 480px) {
+  .today-sequence { grid-template-columns: 1fr; }
+  .bell-option { grid-template-columns: minmax(74px, .7fr) minmax(120px, 1fr); }
+  .bell-option output { grid-column: 2; }
+}
 .upcoming-list, .secondary-panel { margin-top: 20px; }
 .upcoming-list > h2 { margin-bottom: 12px; }
 .schedule-row { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 16px; padding: 16px 0; }
