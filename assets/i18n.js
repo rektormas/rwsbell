@@ -605,6 +605,23 @@
   "¿Volver a reproducir este aviso ahora en la escuela?": "Play this bell again now at the school?",
   "Repitiendo el aviso en la Mac.": "Replaying the bell on the Mac.",
   "Repetición manual": "Manual replay",
+  "Cuenta": "Account",
+  "Cambiar clave local": "Change local password",
+  "Elegí una frase de al menos 12 caracteres que puedas recordar.": "Choose a passphrase you can remember, at least 12 characters long.",
+  "Clave actual": "Current password",
+  "Nueva clave": "New password",
+  "Confirmá la nueva clave": "Confirm new password",
+  "Guardar clave": "Save password",
+  "Las claves nuevas no coinciden.": "The new passwords don't match.",
+  "Clave actualizada. Ingresá con la nueva clave.": "Password updated. Sign in with the new password.",
+  "La clave debe tener entre 12 y 128 caracteres.": "Use a password between 12 and 128 characters.",
+  "La clave actual no coincide.": "The current password is incorrect.",
+  "Elegí una clave nueva.": "Choose a new password.",
+  "Cambiá la clave desde la Mac.": "Change the password on the Mac.",
+  "Escuchar {bell}": "Listen to {bell}",
+  "Pausar {bell}": "Pause {bell}",
+  "Ya se está preparando otra prueba de audio.": "Another sound preview is being prepared.",
+  "El aviso todavía no está listo para escuchar.": "This bell is not ready to preview yet.",
 };
 
   function translate(language, message, values = {}) {

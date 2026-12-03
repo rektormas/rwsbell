@@ -6,9 +6,11 @@
   'use strict';
   const API = '/api/v1';
   const TZ = 'America/Costa_Rica';
-  const LOGO = 'https://static.wixstatic.com/media/050b23_6716ce55fa384984ae7841426509f313~mv2.png/v1/fill/w_291,h_213,al_c,q_85,enc_auto/050b23_6716ce55fa384984ae7841426509f313~mv2.png';
   const pages = [
-    ['home',"Hoy",'◉'], ['schedule',"Horarios",'▦'], ['library',"Música",'♫'], ['calendar',"Calendario",'▣'],
+    ['home',"Hoy",'<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.6" fill="currentColor" stroke="none"/>'],
+    ['schedule',"Horarios",'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5l3 1.8"/>'],
+    ['calendar',"Calendario",'<rect x="4" y="6" width="16" height="14" rx="2.5"/><path d="M4 10h16M8 4v4m8-4v4m-8 6h2m4 0h2m-8 3h2"/>'],
+    ['library',"Música",'<path d="M10 17V6l9-2v11m-9-5 9-2"/><ellipse cx="7" cy="17.5" rx="3" ry="2.5"/><ellipse cx="16" cy="15.5" rx="3" ry="2.5"/>'],
   ];
   const extraPages = { updates:"Actualizaciones", calendar:"Calendario", simulator:"Simulador", system:"Diagnóstico" };
   const weekdayLabels = {
@@ -154,7 +156,7 @@
   };
   function applyButtonHints(parent) {
     for(const button of parent.querySelectorAll('button, summary')){
-      if(button.closest('.add-block-menu'))continue;
+      if(button.closest('.add-block-menu,.account-menu'))continue;
       const key=button.dataset.act||button.dataset.page||button.dataset.occurAction||(button.dataset.editBlock?'editBlock':'');
       const hint=button.dataset.hint||t(buttonHints[key])||button.getAttribute('aria-label')||button.textContent.trim();
       if(hint)button.dataset.hint=hint;
@@ -163,7 +165,7 @@
   function linkButton(id,text,variant=''){return `<button type="button" class="btn ${variant}" data-act="${id}">${html(text)}</button>`}
   function pageTitle(title,desc,right=''){return `<div class="page-heading"><div><h1>${html(title)}</h1><p class="subtitle">${html(desc)}</p></div><div class="actions">${right}</div></div>`}
   function navigation(className) {
-    return `<nav class="${className}" aria-label="${t("Principal")}">${pages.map(([page,label,icon]) => `<button type="button" data-page="${page}" class="nav-btn ${app.page===page?'active':''}" ${app.page===page?'aria-current="page"':''}><span class="nav-ic" aria-hidden="true">${icon}</span>${t(label)}</button>`).join('')}</nav>`;
+    return `<nav class="${className}" aria-label="${t("Principal")}">${pages.map(([page,label,icon]) => `<button type="button" data-page="${page}" class="nav-btn ${app.page===page?'active':''}" ${app.page===page?'aria-current="page"':''}><svg class="nav-ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${icon}</svg>${t(label)}</button>`).join('')}</nav>`;
   }
   function versionControls() {
     const boot=data().bootstrap;
@@ -172,7 +174,7 @@
       ${linkButton('checkUpdate',t("Buscar actualizaciones"),'compact flat')}${data().update?.available?'<span class="update-dot" aria-hidden="true"></span>':''}</div>`;
   }
   function sidebar() {
-    return `<aside class="sidebar"><div class="brand"><div class="brandmark"><span class="markfallback">RWS</span>${publicSite?'':`<img src="${LOGO}" alt="" loading="lazy" onerror="this.style.display='none'">`}</div><div><b class="rws-name">REAL WORLD SCHOOL</b><small>School Soundtrack</small></div></div>${navigation('primary-nav')}<div class="sidebar-bottom">${versionControls()}</div></aside>`;
+    return `<aside class="sidebar"><div class="brand"><div class="brandmark"><img src="./assets/rws-192.png" alt="" width="192" height="192"></div><div><b class="rws-name">REAL WORLD SCHOOL</b><small>School Soundtrack</small></div></div>${navigation('primary-nav')}<div class="sidebar-bottom">${versionControls()}</div></aside>`;
   }
   function publicLinks() {
     const credits = language==='en' ? './creditos/en.html' : './creditos/';
@@ -192,7 +194,8 @@
     const page = pages.find(row=>row[0]===app.page)?.[1] || extraPages[app.page] || t("Hoy");
     const account = publicSite ? '' : DEMO ? linkButton('demoSwitch',t("Salir de la demo"),'compact') :
       boot?.remote ? `<a class="btn compact" href="/cdn-cgi/access/logout">${t('Salir')}</a>` :
-      boot?.user?.role==='admin' ? linkButton('logout',t("Salir"),'compact') :
+      boot?.user?.role==='admin' ? `<details class="account-menu"><summary class="btn compact">${t("Cuenta")}<span class="dropdown-chevron" aria-hidden="true"></span></summary>
+      <div class="panel add-block-options">${linkButton('changePassword',t("Cambiar clave local"),'compact flat')}${linkButton('logout',t("Salir"),'compact flat')}</div></details>` :
       boot ? linkButton('login',t("Ingresar con clave"),'compact') : linkButton('refresh',t("Reconectar"),'compact');
     return `<div class="topbar"><div class="breadcrumb">Real World School <span aria-hidden="true">/</span> <span class="bread-strong">${t(page)}</span></div>
       <div class="top-right"><div class="currenttime" title="${t("Hora de Costa Rica")}">CR <span id="crclock">${tFmt.format(new Date())}</span></div>${languageSwitch()}${account}</div></div>
@@ -230,6 +233,11 @@
     const skipped=notice.status==='skipped';
     return occurrenceButton(occ,skipped?'restore':'skip',t(skipped?"Restaurar":"Omitir"),notice.kind);
   }
+  function editTodayButton(occ) {
+    if(DEMO||!occ||occ.closed||!canAddBlocks()||occ.notices.some(n=>n.status==='playing'))return '';
+    if(Date.parse(occ.targetStartAt)<=Date.now())return '';
+    return `<button class="btn compact flat" data-act="editTodayBlock" data-id="${html(occ.id)}">${t("Editar bloque")}</button>`;
+  }
   function entry(occ) {
     const actionable=occ.notices.filter(n=>n.status!=='disabled');
     const status=actionable.length&&actionable.every(n=>n.status==='skipped')?'skipped':occ.status;
@@ -238,10 +246,9 @@
       ${n.status==='disabled'?'':`<small>${t("Empieza")} ${exactClock(n.playAt)} ${t("· Termina")} ${clock(n.targetEndAt)}</small>
       <small>${html(signatureName(n.signatureId))} · ${html(track(n.trackId)?.title||t("Música por asignar"))}</small>`}</div>`).join('');
     return `<article class="panel occur-card" data-block-card="${html(occ.id)}"><div class="occur-top"><div><h3>${html(displayBlockName(occ.label,occ.type))} · ${clock(occ.targetStartAt)}</h3>
-      ${occ.oneOff?`<div class="occur-meta">${t("Solo esta fecha")}</div>`:''}</div><div class="notice-actions">${chip(status)}${blockControl(occ)}</div></div>
+      ${occ.oneOff?`<div class="occur-meta">${t("Solo esta fecha")}</div>`:''}</div><div class="notice-actions">${chip(status)}${editTodayButton(occ)}${blockControl(occ)}</div></div>
       <div class="notice-list">${notices}</div>
-      ${cap('occurrences.act')&&!occ.closed?`<div class="actions" style="margin-top:12px">${DEMO?occurrenceButton(occ,'move',t("Cambiar solo este día")):
-        `<button type="button" class="btn compact flat" data-act="goDate" data-date="${html(crDate(asDate(occ.targetStartAt)))}">${t("Editar este día")}</button>`}</div>`:''}</article>`;
+      ${DEMO&&cap('occurrences.act')?`<div class="actions">${occurrenceButton(occ,'move',t("Cambiar solo este día"))}</div>`:''}</article>`;
   }
 
   function bellLabel(kind) {
@@ -277,6 +284,12 @@
       const context=`${bellBlock(label,blockTime)}${blockDate&&blockDate!==today?' · '+day(blockTime):''}`;
       const currentId=playing?.id||next?.notice.id;
       const song=track(featured.trackId)?.title;
+      const listen=!DEMO&&!playing&&cap('occurrences.act')&&next?.item.id===block?.id&&next?.notice.status==='scheduled';
+      const previewId=listen?encodeURIComponent(block.id):'';
+      const previewLabel=listen?bellLabel(next.notice.kind):'';
+      const preview=listen?`<button type="button" class="btn compact next-preview" data-act="noticePreview" data-id="${previewId}"
+        data-kind="${next.notice.kind}" data-label="${html(previewLabel)}">
+        <span aria-hidden="true">▶</span> ${html(t("Escuchar {bell}",{bell:previewLabel}))}</button>`:'';
       const sequence=(block?.notices||[featured]).map(notice=>{
         const currentBell=notice.id===currentId;
         const title=track(notice.trackId)?.title;
@@ -291,7 +304,7 @@
           ${title&&title!==song?`<small>${html(title)}</small>`:''}</li>`;
       }).join('');
       const kicker=playing?t("Sonando ahora"):block?.id===next?.item.id?t("Próximo aviso"):t("Bloque de hoy");
-      return `<div class="row-between today-block-top"><p class="section-sub today-kicker">${kicker}</p>${blockControl(block)}</div>
+      return `<div class="row-between today-block-top"><p class="section-sub today-kicker">${kicker}</p><div class="notice-actions">${preview}${editTodayButton(block)}${blockControl(block)}</div></div>
         <h2>${html(context)}</h2>${song?`<p class="today-context">${html(song)}</p>`:''}
         <ol class="today-sequence" aria-label="${t("Avisos del bloque")}">${sequence}</ol>
         ${playing&&cap('audio.stop')?`<button type="button" class="btn danger" data-act="stop" data-id="${html(playing.id)}">${t("Detener este aviso")}</button>`:''}`;
@@ -338,7 +351,7 @@
     const now=new Date(), today=crDate(now);
     if(app.occurrencesDay!==today&&app.occurrencesDay!==null){await load();return}
     const snapshot=app.data;
-    const due=app.preview?.button?.dataset.act==='bellPreview'||todayNotices().some(({notice})=>{
+    const due=isBellPreview(app.preview?.button)||todayNotices().some(({notice})=>{
       if(notice.status==='playing'||notice.status==='pending'&&Date.parse(notice.targetEndAt)>now.getTime())return true;
       const until=Date.parse(notice.playAt)-now.getTime();
       return notice.status==='scheduled'&&until>=-15000&&until<=3000;
@@ -352,7 +365,7 @@
       if(app.busy||app.page!=='home')return;
       const changed=JSON.stringify(snapshot.occurrences?.items)!==JSON.stringify(result.items);
       snapshot.occurrences=result;
-      if(result.playback&&app.preview?.button?.dataset.act==='bellPreview')stopPreview();
+      if(isBellPreview(app.preview?.button)&&timedBellNearby()&&!app.preview.audio.paused)stopPreview();
       const list=document.getElementById('today-blocks');
       if(changed&&list&&!list.contains(document.activeElement)&&!dialogRoot.firstChild){
         list.innerHTML=todayBlocks();
@@ -363,6 +376,7 @@
       const nextCard=todayCard();
       if(nextCard===renderedTodayCard)return;
       const focused=status.contains(document.activeElement);
+      if(app.preview&&status.contains(app.preview.button))stopPreview();
       status.innerHTML=renderedTodayCard=nextCard;
       applyButtonHints(status);
       if(focused){
@@ -579,15 +593,19 @@
       else message.textContent=error.message;
     } finally {app.editing=false}
   }
-  async function openTodayBlock() {
-    if(!canEdit(openTodayBlock))return;
+  async function openTodayBlock(occurrenceId) {
+    if(!canEdit(()=>openTodayBlock(occurrenceId)))return;
+    const occurrence=occurrenceId?occurrences().find(item=>item.id===occurrenceId):null;
     const date=crDate(new Date());
+    if(occurrenceId&&(!occurrence||(occurrence.date||occurrence.id.slice(0,10))!==date)){
+      toast(t("Ese bloque ya no está en el horario."));return;
+    }
     try{
       const schedule=await getJSON('/schedule/date?date='+encodeURIComponent(date));
-      if(app.page!=='home')return;
+      if(app.page!=='home'||dialogRoot.firstChild)return;
       if(schedule.closed){toast(t("Hoy no hay timbres"));return}
       app.dateSchedule=schedule;
-      openBlock(null,date);
+      openBlock(occurrence?.eventId||occurrence?.id.slice(11)||null,date);
     }catch(error){toast(error.message)}
   }
   function openBlock(id, date=null) {
@@ -599,7 +617,8 @@
     const songs=data().library?.songs||[];
     const option=(value,label,selected)=>`<option value="${html(value)}" ${value===selected?'selected':''}>${html(label)}</option>`;
     modal(`<h2 id="modal-title">${saved?t("Editar bloque"):t("Agregar bloque")}</h2>${date?`<p class="hint">${t("Solo el")} ${day(date+'T12:00:00-06:00')}</p>`:''}
-      <form id="block-form" data-id="${html(id||'')}" data-date="${html(date||'')}" data-version="${html((date?app.dateSchedule?.version:data().schedule?.version)||1)}">
+      <form id="block-form" data-id="${html(id||'')}" data-date="${html(date||'')}" data-version="${html((date?app.dateSchedule?.version:data().schedule?.version)||1)}"
+        data-occurrence-version="${html(saved?.occurrenceVersion||'')}">
       <div class="formgrid"><label><span class="field-label">${t("Tipo de momento")}</span><select name="type" class="field">${Object.entries(blockTypes).map(([key,value])=>option(key,t(value.label),block.type)).join('')}</select></label>
       ${timeSelect(block.time)}</div>
       <label><span class="field-label">${t("Nombre")}</span><input required name="label" class="field" maxlength="80" value="${html(displayBlockName(block.label,block.type))}"></label>
@@ -623,6 +642,7 @@
     const fields=new FormData(form);
     const message=form.querySelector('[data-block-message]');
     const payload={expectedVersion:Number(form.dataset.version),action:action||(id?'update':'create'),id:id||undefined,...(date?{date}:{})};
+    if(form.dataset.occurrenceVersion)payload.expectedOccurrenceVersion=Number(form.dataset.occurrenceVersion);
     if (!action) {
       payload.block={type:fields.get('type'),label:savedLabel(fields.get('label'),fields.get('type')),time:timeValue(fields),days:fields.getAll('days'),signatureId:fields.get('signatureId')||null,songId:fields.get('songId')||null,bellOptions:readBellOptions(form)};
       if (!date&&!payload.block.days.length) { message.textContent=t("Elegí al menos un día."); return; }
@@ -678,9 +698,12 @@
   }
 
   function previewButtonState(button,playing) {
-    if(button.dataset.act==='bellPreview'){
-      const action=t(playing?"Pausar la prueba de timbre":"Probar timbre");
-      button.innerHTML=playing?'<span class="pause-icon" aria-hidden="true"></span>':'<span aria-hidden="true">▶</span>';
+    if(isBellPreview(button)){
+      const full=button.dataset.act==='noticePreview';
+      const action=full?t(playing?"Pausar {bell}":"Escuchar {bell}",{bell:button.dataset.label}):
+        t(playing?"Pausar la prueba de timbre":"Probar timbre");
+      const icon=playing?'<span class="pause-icon" aria-hidden="true"></span>':'<span aria-hidden="true">▶</span>';
+      button.innerHTML=full?`${icon} ${html(action)}`:icon;
       button.setAttribute('aria-label',action);
       button.dataset.hint=action;
       if(tooltipButton===button)showHint(button);
@@ -705,20 +728,24 @@
     }
   }
 
+  function isBellPreview(button) {
+    return ['bellPreview','noticePreview'].includes(button?.dataset.act);
+  }
   function timedBellNearby() {
+    if(data().bootstrap?.remote)return false;
     const now=Date.now();
     return !!data().occurrences?.playback||todayNotices().some(({notice})=>
-      notice.status==='scheduled'&&Date.parse(notice.playAt)>=now-2000&&Date.parse(notice.playAt)<=now+12000);
+      notice.status==='scheduled'&&Date.parse(notice.playAt)>=now-2000&&Date.parse(notice.playAt)<=now+2500);
   }
 
   function playPreview(path, button) {
     if (!path) return toast(t("Elegí una canción específica para escucharla."));
-    const testBell=button.dataset.act==='bellPreview';
+    const testBell=isBellPreview(button);
+    if(testBell&&timedBellNearby()){stopPreview();toast(t("Hay otro aviso sonando o por comenzar."));return}
     const repeat=app.preview?.button===button;
     if(repeat&&testBell){
       const {audio}=app.preview;
       if(!audio.paused){audio.pause();previewButtonState(button,false)}
-      else if(timedBellNearby()){stopPreview();toast(t("Hay otro aviso sonando o por comenzar."))}
       else{previewButtonState(button,true);audio.play().catch(error=>{if(error.name!=='AbortError'&&app.preview?.audio===audio){stopPreview();toast(t("No se pudo reproducir la muestra."))}})}
       return;
     }
@@ -1197,7 +1224,7 @@
   }
   function openLogin(message='') {
     modal(`<h2 id="modal-title">${t("Ingresar con clave")}</h2>${message?`<p class="hint">${html(message)}</p>`:''}
-      <form id="login-form"><label><span class="field-label">${t("Clave")}</span><input class="field" type="password" name="password" required autocomplete="current-password"></label>
+      <form id="login-form"><label><span class="field-label">${t("Clave")}</span><input class="field" type="password" name="password" required maxlength="128" autocomplete="current-password"></label>
       <div class="form-actions"><button class="btn" type="button" data-act="closeModal">${t("Cancelar")}</button><button class="btn primary" type="submit">${t("Ingresar")}</button></div></form>`);
     document.querySelector('#login-form input')?.focus();
   }
@@ -1211,6 +1238,30 @@
       if(next)next();
       else toast(t("Sesión iniciada."));
     } catch(e){toast(t("No se pudo iniciar sesión: ")+e.message)}
+  }
+  function openPasswordChange(){
+    stopPreview();
+    modal(`<h2 id="modal-title">${t("Cambiar clave local")}</h2>
+      <p class="hint">${t("Elegí una frase de al menos 12 caracteres que puedas recordar.")}</p>
+      <form id="password-form">
+      <label><span class="field-label">${t("Clave actual")}</span><input class="field" name="currentPassword" required autocomplete="current-password" type="password"></label>
+      <label><span class="field-label">${t("Nueva clave")}</span><input class="field" name="newPassword" required minlength="12" maxlength="128" autocomplete="new-password" type="password"></label>
+      <label><span class="field-label">${t("Confirmá la nueva clave")}</span><input class="field" name="confirm" required autocomplete="new-password" type="password"></label>
+      <p class="hint form-message" role="status"></p>
+      <div class="form-actions">${linkButton('closeModal',t("Cancelar"))}<button class="btn primary" type="submit">${t("Guardar clave")}</button></div></form>`);
+  }
+  async function changePassword(form){
+    const fields=new FormData(form),message=form.querySelector('[role="status"]'),button=form.querySelector('[type="submit"]');
+    if(fields.get('newPassword')!==fields.get('confirm')){message.textContent=t("Las claves nuevas no coinciden.");return}
+    button.disabled=true;
+    try{
+      await getJSON('/auth/password',{method:'POST',body:JSON.stringify({
+        currentPassword:fields.get('currentPassword'),newPassword:fields.get('newPassword'),
+      })});
+      closeModal();
+      await load();
+      openLogin(t("Clave actualizada. Ingresá con la nueva clave."));
+    }catch(error){message.textContent=error.message;button.disabled=false}
   }
   async function logout(){try{await getJSON('/auth/logout',{method:'POST',body:'{}'});await load();toast(t("Sesión cerrada."))}catch(e){toast(e.message)}}
   function audioResult(message) {
@@ -1274,6 +1325,7 @@
       if(action==='refresh')load();
       if(action==='addToday'){a.closest('details').open=false;openTodayBlock()}
       if(action==='addSchedule')showWeeklyForm();
+      if(action==='editTodayBlock')openTodayBlock(a.dataset.id);
       if(action==='addBlock'){
         if(app.scheduleView==='week')showWeeklyForm();
         else if(app.dateSchedule?.date===app.date&&!app.dateSchedule.closed)openBlock(null,app.date);
@@ -1288,9 +1340,11 @@
       if(action==='closure')openClosure();
       if(action==='deleteClosure')saveClosure(null,a.dataset.id);
       if(action==='bellPreview')playPreview('/audio/preview-bell',a);
+      if(action==='noticePreview')playPreview(`/occurrences/${a.dataset.id}/notices/${a.dataset.kind}/preview`,a);
       if(action==='simSwitch'){app.simSample=!app.simSample;loadSimulation()}
       if(action==='login')openLogin();
       if(action==='logout')logout();
+      if(action==='changePassword'){a.closest('details').open=false;openPasswordChange()}
       if(action==='showMore'){app.noticeLimit+=12;render()}
       if(action==='stop')openStop(a.dataset.id);
       if(action==='checkUpdate')checkUpdate();
@@ -1320,7 +1374,7 @@
     markInteraction();
     if(e.target.id==='audio-volume'){
       root.querySelector('#audio-volume-value').textContent=e.target.value+' %';
-      if(app.preview?.button?.dataset.act==='bellPreview')app.preview.audio.volume=Number(e.target.value)/100;
+      if(isBellPreview(app.preview?.button))app.preview.audio.volume=Number(e.target.value)/100;
     }
     if(e.target.form?.id==='quick-week'){updateBellPreview(e.target.form);rememberQuickDraft(e.target.form)}
     if(e.target.id==='music-search'){app.musicSearch=e.target.value;filterMusic()}
@@ -1349,7 +1403,7 @@
   function refreshWhenIdle() {
     if(document.visibilityState==='visible'&&Date.now()-app.lastInteraction>1500&&!app.busy&&!app.editing&&!app.volumeBusy&&!dialogRoot.firstChild&&!app.preview&&
        !document.activeElement?.matches('input,select,summary')&&!root.querySelector('.music-history[open]')&&
-       !root.querySelector('.add-block-menu[open]')&&
+       !root.querySelector('.add-block-menu[open],.account-menu[open]')&&
        ![...root.querySelectorAll('.pilot-preview audio')].some(audio=>!audio.paused))load();
   }
   dialogRoot.addEventListener('change',e=>{
@@ -1394,6 +1448,7 @@
   document.addEventListener('submit',e=>{
     if(e.target?.id==='action-form'){e.preventDefault();actOnOccurrence(e.target)}
     if(e.target?.id==='login-form'){e.preventDefault();login(e.target)}
+    if(e.target?.id==='password-form'){e.preventDefault();changePassword(e.target)}
     if(e.target?.id==='block-form'){e.preventDefault();saveBlock(e.target)}
     if(e.target?.id==='quick-week'){e.preventDefault();quickSave(e.target)}
     if(e.target?.id==='closure-form'){e.preventDefault();saveClosure(e.target)}
@@ -1426,7 +1481,7 @@
     const y=r.bottom+8+hintBox.offsetHeight<window.innerHeight?r.bottom+8:r.top-hintBox.offsetHeight-8;
     hintBox.style.left=x+'px';hintBox.style.top=Math.max(y,8)+'px';
   }
-  function hintButton(event){return event.target.closest('.add-block-menu')?null:event.target.closest('button[data-hint], summary[data-hint]')}
+  function hintButton(event){return event.target.closest('.add-block-menu,.account-menu')?null:event.target.closest('button[data-hint], summary[data-hint]')}
   document.addEventListener('pointerover',event=>{
     const button=hintButton(event);
     if(!button||button.contains(event.relatedTarget)||event.pointerType==='touch')return;
@@ -1437,13 +1492,14 @@
   document.addEventListener('focusout',hideHint);
   document.addEventListener('scroll',hideHint,true);
   document.addEventListener('click',e=>{
-    const menu=root.querySelector('.add-block-menu[open]');
-    if(menu&&!menu.contains(e.target))menu.open=false;
-    if(e.target.closest('.add-block-menu'))hideHint();
+    const menus=root.querySelectorAll('.add-block-menu[open],.account-menu[open]');
+    for(const item of menus)if(!item.contains(e.target))item.open=false;
+    if(e.target.closest('.add-block-menu,.account-menu'))hideHint();
   });
   document.addEventListener('keydown',e=>{
     if(e.key!=='Escape')return;
-    const menu=root.querySelector('.add-block-menu[open]');
+    const menus=root.querySelectorAll('.add-block-menu[open],.account-menu[open]');
+    const menu=[...menus].find(item=>item.contains(e.target))||menus[0];
     if(menu){
       menu.open=false;
       menu.querySelector('summary').focus();
