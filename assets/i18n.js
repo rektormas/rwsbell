@@ -646,6 +646,21 @@
   "Elegí una categoría disponible.": "Choose an available category.",
   "Elegí si querés activar la renovación semanal.": "Choose whether to turn on the weekly refresh.",
   "La biblioteca llegó al límite de 1,5 GB. Se conservaron las canciones guardadas.": "The library reached the 1.5 GB limit. Existing songs were kept.",
+  "Archivo musical": "Music archive",
+  "Esta semana: {added} de {goal} nuevas": "This week: {added} of {goal} new tracks",
+  "Buscar música cada semana": "Look for music each week",
+  "Meta de canciones nuevas": "New tracks per week",
+  "Guardar": "Save",
+  "Cuando la biblioteca crece, RWS archiva canciones con un original verificable. Podés traerlas de vuelta desde Música.": "As the library grows, RWS archives tracks with a verifiable original. You can bring them back from Music.",
+  "Traer de vuelta": "Bring back",
+  "Original no verificable": "Original could not be verified",
+  "Recuperando la grabación…": "Restoring the recording…",
+  "Elegí si querés activar la renovación y una meta de 9, 12 o 15 canciones.": "Choose whether to enable refresh and a goal of 9, 12 or 15 tracks.",
+  "Elegí una fuente, una categoría válida y de 1 a 15 canciones.": "Choose a source, a valid category and 1 to 15 tracks.",
+  "La canción no es válida.": "Invalid track.",
+  "Esta grabación archivada no tiene un original verificable.": "This archived recording has no verifiable original.",
+  "El archivo de la fuente cambió. La canción sigue archivada.": "The source file changed. The track stays in the archive.",
+  "El espacio está ocupado por la reserva, canciones locales o avisos protegidos.": "Storage is occupied by the reserve, local tracks or protected bells.",
 };
 
   function translate(language, message, values = {}) {

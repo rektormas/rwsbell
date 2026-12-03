@@ -878,7 +878,7 @@
   }
   function sourceName(id){
     return ({commons:'Wikimedia Commons',goldberg:'Open Goldberg Variations',
-      incompetech:'Incompetech · Kevin MacLeod',local:t("Archivo local")})[id]||'';
+      incompetech:'Incompetech · Kevin MacLeod',local:t("Archivo local"),renewal:t("Renovación semanal"),archive:t("Archivo musical")})[id]||'';
   }
   function librarySize(bytes){
     const unit=bytes>=1e9?'gigabyte':'megabyte';
@@ -886,7 +886,7 @@
       .format(bytes/(unit==='gigabyte'?1e9:1e6));
   }
   function recentMusic(songs,preview,lastImport){
-    const addedIds=new Set(lastImport?.results.filter(item=>item.status==='added').map(item=>item.songId));
+    const addedIds=new Set(lastImport?.results.filter(item=>['added','restored'].includes(item.status)).map(item=>item.songId));
     const added=songs.filter(song=>addedIds.has(song.id));
     const fresh=added.length?added:songs.filter(song=>Date.parse(song.addedAt)>Date.now()-14*86400000)
       .sort((a,b)=>Date.parse(b.addedAt)-Date.parse(a.addedAt)).slice(0,5);
@@ -904,36 +904,56 @@
   function musicStorage(settings){
     if(!settings)return '';
     return `<div class="music-storage"><span>${html(t("{used} de {limit}",{used:librarySize(settings.bytes),limit:librarySize(settings.limitBytes)}))}</span>
-      <span>${t(settings.enabled?"Renovación semanal activa":"Renovación semanal pausada")}</span>
-      ${cap('library.write')?`<button type="button" class="btn compact flat" data-act="musicRenewal"
-        data-enable="${!settings.enabled}">${t(settings.enabled?"Pausar renovación":"Activar renovación")}</button>`:''}</div>`;
+      <span>${settings.enabled?html(t("Esta semana: {added} de {goal} nuevas",{added:settings.weekAdded,goal:settings.count})):t("Renovación semanal pausada")}</span>
+      ${cap('library.write')?linkButton('musicRenewal',t("Renovación semanal"),'compact flat'):''}</div>`;
   }
-  function changeMusicRenewal(enabled){
-    if(enabled){
-      modal(`<h2 id="modal-title">${t("Renovación semanal")}</h2>
-        <p>${t("RWS buscará hasta dos canciones por semana. Al llegar al límite de espacio, pausará las descargas y conservará la biblioteca.")}</p>
+  function changeMusicRenewal(){
+    const settings=data().library?.renewal;
+    if(!settings)return;
+    modal(`<h2 id="modal-title">${t("Renovación semanal")}</h2>
+      <form id="renewal-form">
+        <label class="check-line"><input name="enabled" type="checkbox" ${settings.enabled?'checked':''}> ${t("Buscar música cada semana")}</label>
+        <label><span class="field-label">${t("Meta de canciones nuevas")}</span>
+          <select class="field" name="count">${[9,12,15].map(count=>`<option ${count===settings.count?'selected':''}>${count}</option>`).join('')}</select></label>
+        <p class="hint">${t("Cuando la biblioteca crece, RWS archiva canciones con un original verificable. Podés traerlas de vuelta desde Música.")}</p>
+        ${settings.canPrepare?'':`<p class="hint">${t("Instalá FFmpeg en esta Mac para preparar los recortes de los dos avisos.")}</p>`}
         <p class="hint">${t("Mantené los créditos musicales accesibles para la comunidad escolar.")}</p>
-        <div class="form-actions">${linkButton('closeModal',t("Cancelar"))}${linkButton('confirmRenewal',t("Activar renovación"),'primary')}</div>`);
-    }else saveMusicRenewal(false);
+        <div class="form-actions">${linkButton('closeModal',t("Cancelar"))}<button type="submit" class="btn primary">${t("Guardar")}</button></div>
+      </form>`);
   }
-  async function saveMusicRenewal(enabled){
+  async function saveMusicRenewal(form){
     if(app.editing||!cap('library.write'))return;
     app.editing=true;
+    const fields=new FormData(form), enabled=fields.has('enabled');
     try{
-      await getJSON('/library/renewal',{method:'POST',body:JSON.stringify({enabled})});
+      await getJSON('/library/renewal',{method:'POST',body:JSON.stringify({enabled,count:Number(fields.get('count'))})});
       closeModal();
       await load();
       toast(t(enabled?"Renovación semanal activa":"Renovación semanal pausada"));
     }catch(error){toast(error.message)}
     finally{app.editing=false}
   }
+  function recoverSong(id,inArchive){
+    if(!cap('library.write'))return '';
+    return `<button type="button" class="btn compact" data-act="${inArchive?'restoreArchive':'restoreSong'}" data-id="${html(id)}">${t("Traer de vuelta")}</button>`;
+  }
+  function archivePanel(archived){
+    if(!archived.length)return '';
+    return `<details class="panel panel-pad secondary-panel music-archive"><summary>${t("Archivo musical")} (${archived.length})</summary>
+      ${archived.map(song=>`<div class="item row-between archive-song"><div><strong>${html(song.title)}</strong>
+        <small>${html([song.artist,genreLabel(song.genre)].filter(Boolean).join(' · '))}${song.lastPlayed?` · ${t("Último timbre")} ${day(song.lastPlayed.at)}`:''}</small></div>
+        ${song.canRestore?recoverSong(song.id,true):`<small class="hint">${t("Original no verificable")}</small>`}</div>`).join('')}</details>`;
+  }
   function library() {
     const songs=data().library?.songs||(DEMO?(data().library?.items||[]).map(item=>({...item,previewTrackId:null})):[]);
     const signatures=data().signatures?.items||[];
     const history=data().library?.history||[];
     const lastImport=data().library?.lastImport;
-    const batchSongs=new Set(lastImport?.results.filter(item=>item.status==='added').map(item=>item.songId));
+    const batchSongs=new Set(lastImport?.results.filter(item=>['added','restored'].includes(item.status)).map(item=>item.songId));
     const removed=data().library?.removed||[];
+    const archived=data().library?.archived||[];
+    const returnable=new Set(archived.filter(song=>song.canRestore).map(song=>song.id));
+    const hidden=new Set(removed.map(song=>song.id));
     const genres=[...new Set(songs.map(song=>song.genre||'other'))].sort((a,b)=>genreLabel(a).localeCompare(genreLabel(b),language));
     const preview=(collection,id,label)=>id&&!DEMO?`<button class="btn player-button" type="button" data-preview-icon="true"
       aria-label="${t("Escuchar")} ${html(label)}" data-preview-label="${html(label)}" data-preview-path="/${collection}/${encodeURIComponent(id)}/preview">▶</button>`:'';
@@ -955,8 +975,9 @@
         ${batchSongs.has(song.id)?`<span class="new-track">${t("Recién agregada")}</span>`:''}</div><div class="music-last">${last(song)}</div></article>`}).join('')}</div>
       <p class="hint" id="no-music-results" hidden>${songs.length?t("No hay coincidencias con esta búsqueda."):t("Todavía no hay canciones disponibles.")}</p></section>
       ${removed.length?`<details class="panel panel-pad secondary-panel removed-songs"><summary>${t("Canciones quitadas (")}${removed.length})</summary>${removed.map(song=>`<div class="item row-between"><span>${html(song.title)}</span><button type="button" class="btn compact" data-act="restoreSong" data-id="${html(song.id)}">${t("Recuperar")}</button></div>`).join('')}</details>`:''}
+      ${archivePanel(archived)}
       <details class="panel panel-pad secondary-panel music-history"><summary data-hint="${t("Ver fecha, hora y bloque de los avisos que sonaron.")}">${t("Historial de timbres")}</summary>
-      ${history.length?`<ul>${history.map(item=>`<li><strong>${html(item.title||t("Grabación local"))}</strong><span>${day(item.at)} · ${html(t("Empezó a las {time}",{time:exactClock(item.at)}))}${item.blockLabel?' · '+html(bellBlock(displayBlockName(item.blockLabel),item.blockStartAt)):''}${item.kind?' · '+html(bellLabel(item.kind)):''}</span></li>`).join('')}</ul>`:`<p class="hint">${t("Todavía no se registraron timbres reproducidos.")}</p>`}</details>`;
+      ${history.length?`<ul>${history.map(item=>`<li><strong>${html(item.title||t("Grabación local"))}</strong><span>${day(item.at)} · ${html(t("Empezó a las {time}",{time:exactClock(item.at)}))}${item.blockLabel?' · '+html(bellBlock(displayBlockName(item.blockLabel),item.blockStartAt)):''}${item.kind?' · '+html(bellLabel(item.kind)):''}</span>${returnable.has(item.songId)?recoverSong(item.songId,true):hidden.has(item.songId)?recoverSong(item.songId,false):''}</li>`).join('')}</ul>`:`<p class="hint">${t("Todavía no se registraron timbres reproducidos.")}</p>`}</details>`;
   }
   function openRemove(id){
     if(!requireCapability('library.write',()=>openRemove(id),t("Ingresá con tu clave para editar la biblioteca.")))return;
@@ -1016,7 +1037,7 @@
     if(changedSource)genre.innerHTML=genreOptions(option.dataset.genres.split(',').filter(Boolean),true);
     const pending=option.dataset.pending===''?null:Number(option.dataset.pending);
     const available=genre.value&&pending!==null?JSON.parse(option.dataset.counts)[genre.value]||0:pending;
-    const max=Math.min(8,available??8),selected=Math.min(max,Number(count.value)||4);
+    const max=Math.min(15,available??15),selected=Math.min(max,Number(count.value)||4);
     count.innerHTML=Array.from({length:max},(_,i)=>`<option ${i+1===selected?'selected':''}>${i+1}</option>`).join('');
     count.disabled=max===0;
     genre.disabled=pending===0;
@@ -1042,14 +1063,18 @@
     }catch(error){message.textContent=error.message;if(!message.isConnected)toast(error.message)}
     finally{app.musicBusy=false}
   }
-  async function addSongSource(form){
-    if(app.musicBusy||!form.reportValidity())return;
-    const data=new FormData(form), message=form.querySelector('[data-message]');
-    app.musicBusy=true;message.textContent=t("Preparando la descarga…");
+  function addSongSource(form){
+    if(!form.reportValidity())return;
+    const data=new FormData(form);
+    musicImport('/library/import/source',{source:data.get('source'),genre:data.get('genre'),count:Number(data.get('count'))},form);
+  }
+  async function musicImport(route,body,form){
+    if(app.musicBusy||!requireCapability('library.write',()=>musicImport(route,body,form),t("Ingresá con tu clave para agregar música.")))return;
+    const message=form?.querySelector('[data-message]');
+    app.musicBusy=true;
+    if(message)message.textContent=t("Preparando la descarga…");
     try{
-      const request=await getJSON('/library/import/source',{method:'POST',body:JSON.stringify({
-        source:data.get('source'),genre:data.get('genre'),count:Number(data.get('count')),
-      })});
+      const request=await getJSON(route,{method:'POST',body:JSON.stringify(body)});
       closeModal();
       app.musicJob=t("Buscando y preparando grabaciones…");
       render();
@@ -1058,24 +1083,25 @@
         const job=await getJSON('/library/jobs/'+encodeURIComponent(request.id));
         const added=job.results.filter(item=>item.status==='added').length;
         if(job.status==='running'){
-          app.musicJob=`${t("Descargando y preparando música ·")} ${added} ${t("de")} ${job.count} ${t("agregadas")}`;
+          app.musicJob=route.includes('/restore')?t("Recuperando la grabación…"):
+            `${t("Descargando y preparando música ·")} ${added} ${t("de")} ${job.count} ${t("agregadas")}`;
           const status=document.querySelector('[data-music-job]');
           if(status)status.textContent=app.musicJob;
           continue;
         }
-        if(job.status==='error'){
-          app.musicJob=apiError(job.message);
-          await load();
-          toast(app.musicJob);
-          return;
-        }
-        app.musicJob=added?`${added} ${added===1?t("canción agregada"):t("canciones agregadas")}.`:t("El catálogo no aportó grabaciones nuevas para esa selección.");
+        if(job.status==='error')app.musicJob=apiError(job.message);
+        else if(job.results.some(item=>item.status==='restored'))app.musicJob=t("Canción recuperada.");
+        else app.musicJob=added?`${added} ${added===1?t("canción agregada"):t("canciones agregadas")}.`:
+          t("El catálogo no aportó grabaciones nuevas para esa selección.");
         await load();toast(app.musicJob);return;
       }
       app.musicJob=t("La descarga sigue en la Mac. Volvé a Música para ver las canciones que se incorporaron.");
       toast(app.musicJob);
-    }catch(error){app.musicJob=null;if(message.isConnected)message.textContent=error.message;else{render();toast(error.message)}}
-    finally{app.musicBusy=false}
+    }catch(error){
+      app.musicJob=null;
+      if(message?.isConnected)message.textContent=error.message;
+      else{render();toast(error.message)}
+    }finally{app.musicBusy=false}
   }
   function previewPanel() {
     const available = data().bootstrap?.pilot?.previews || [];
@@ -1460,7 +1486,8 @@
       if(action==='checkUpdate')checkUpdate();
       if(action==='installUpdate')checkUpdate(true);
       if(action==='addSong')openAddSong();
-      if(action==='musicRenewal')changeMusicRenewal(a.dataset.enable==='true');
+      if(action==='musicRenewal')changeMusicRenewal();
+      if(action==='restoreArchive')musicImport('/library/archive/restore',{id:a.dataset.id});
       if(action==='removeSong')openRemove(a.dataset.id);
       if(action==='restoreSong')updateSong(a.dataset.id,'restore');
       if(action==='calendarSync')syncCalendar();
@@ -1541,7 +1568,6 @@
     const form=e.target.closest('#block-form');
     if(action==='resetDate'&&form)saveBlock(form,'reset');
     if(action==='confirmRemove')updateSong(button.dataset.id,'remove');
-    if(action==='confirmRenewal')saveMusicRenewal(true);
     if(action==='openSongSource')openAddSong('source');
     if(action==='openSongFile')openAddSong('file');
     if(action==='calendarConnected'){closeModal();load()}
@@ -1565,6 +1591,7 @@
     if(e.target?.id==='closure-form'){e.preventDefault();saveClosure(e.target)}
     if(e.target?.id==='music-file-form'){e.preventDefault();addSongFile(e.target)}
     if(e.target?.id==='music-source-form'){e.preventDefault();addSongSource(e.target)}
+    if(e.target?.id==='renewal-form'){e.preventDefault();saveMusicRenewal(e.target)}
     if(e.target?.id==='calendar-connect-form'){e.preventDefault();prepareCalendar(e.target)}
   },true);
   const hintBox=document.createElement('div');
