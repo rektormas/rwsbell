@@ -236,7 +236,15 @@
   function editTodayButton(occ) {
     if(DEMO||!occ||occ.closed||!canAddBlocks()||occ.notices.some(n=>n.status==='playing'))return '';
     if(Date.parse(occ.targetStartAt)<=Date.now())return '';
-    return `<button class="btn compact flat" data-act="editTodayBlock" data-id="${html(occ.id)}">${t("Editar bloque")}</button>`;
+    return `<button class="btn compact flat" data-act="editTodayBlock" data-id="${html(occ.id)}">${t("Editar bloque")}</button>
+      ${deleteBlockButton(occ.eventId||occ.id.slice(11),occ.date||crDate(asDate(occ.targetStartAt)),occ.label)}`;
+  }
+  function deleteBlockButton(id,date,label) {
+    if(!canAddBlocks())return '';
+    const name=t("Eliminar {name}",{name:displayBlockName(label)});
+    return `<button type="button" class="btn compact block-trash" data-act="deleteBlockDirect" data-id="${html(id)}"
+      data-date="${html(date||'')}" aria-label="${html(name)}" data-hint="${html(name)}">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></svg></button>`;
   }
   function entry(occ) {
     const actionable=occ.notices.filter(n=>n.status!=='disabled');
@@ -513,7 +521,8 @@
       <p class="item-sub">${html(t(blockTypes[block.type]?.label || 'Otro momento'))} · ${html(defaultDays.every(d=>block.days.includes(d))&&block.days.length===5?t("Lunes a viernes"):block.days.map(day=>t(weekdayLabels[day])).join(' · '))}</p>
       <p class="item-sub">${html(signatureName(block.signatureId))} · ${html(songName(block.songId))}</p>
       <p class="item-sub">${html(bellSummary(block.time,block.bellOptions))}</p></div>
-      <button type="button" class="btn compact" data-edit-block="${html(block.id)}">${t("Editar")}<span class="sr-only"> ${html(displayBlockName(block.label,block.type))}</span></button></article>`).join('');
+      <div class="actions schedule-row-actions"><button type="button" class="btn compact" data-edit-block="${html(block.id)}">${t("Editar")}<span class="sr-only"> ${html(displayBlockName(block.label,block.type))}</span></button>
+      ${deleteBlockButton(block.id,null,block.label)}</div></article>`).join('');
     const dateUnavailable=app.scheduleView==='date'&&(!app.dateSchedule||app.dateSchedule.closed||app.dateError);
     const add=canAddBlocks()?`<button type="button" class="btn primary compact" data-act="addBlock" ${dateUnavailable?'disabled':''}>${t("Agregar bloque")}</button>`:'';
     return `${pageTitle(t("Horarios"),t("Hora de Costa Rica"),add)}${scheduleTabs()}
@@ -528,7 +537,8 @@
     const rows=schedule?.items.map(block=>`<article class="schedule-row"><strong class="schedule-time">${html(block.start)}</strong>
       <div><h3>${html(displayBlockName(block.label,block.type))}</h3><p class="item-sub">${html(signatureName(block.signatureId))} · ${html(songName(block.songId))}${block.oneOff?t(" · Solo este día"):block.dayEdited?t(" · Cambio por fecha"):''}${block.skipped?t(" · Omitido"):''}</p>
       <p class="item-sub">${html(bellSummary(block.start,block.bellOptions))}</p></div>
-      <button class="btn compact" type="button" data-act="editDate" data-id="${html(block.id)}">${t("Editar")}</button></article>`).join('');
+      <div class="actions schedule-row-actions"><button class="btn compact" type="button" data-act="editDate" data-id="${html(block.id)}">${t("Editar")}</button>
+      ${deleteBlockButton(block.id,schedule.date,block.label)}</div></article>`).join('');
     return `<section class="panel panel-pad"><div class="date-controls"><label><span class="field-label">${t("Elegí el día")}</span>
       <input id="schedule-date" class="field" type="date" value="${html(app.date)}"></label></div>
       ${app.dateError?`<p class="error-note">${html(app.dateError)}</p>`:!schedule?`<p class="hint">${t("Cargando el día…")}</p>`:schedule.closed?`<p class="empty"><strong>${t("Sin timbres este día.")}</strong> ${html(schedule.reason||t("Cierre escolar"))}</p>`:rows||`<p class="empty">${t("Todavía no hay bloques para este día.")}</p>`}</section>
@@ -608,6 +618,26 @@
       openBlock(occurrence?.eventId||occurrence?.id.slice(11)||null,date);
     }catch(error){toast(error.message)}
   }
+  async function openDeleteBlock(id,date){
+    if(!canEdit(()=>openDeleteBlock(id,date)))return;
+    const page=app.page;
+    try{
+      const schedule=date?await getJSON('/schedule/date?date='+encodeURIComponent(date)):data().schedule;
+      if(app.page!==page||dialogRoot.firstChild)return;
+      const block=(date?schedule.items:schedule?.blocks)?.find(item=>item.id===id);
+      if(!block){toast(t("Ese bloque ya no está en el horario."));return}
+      modal(`<h2 id="modal-title">${t("¿Eliminar este bloque?")}</h2>
+        <p><strong>${html(displayBlockName(block.label,block.type))} · ${html(block.start||block.time)}</strong></p>
+        <p class="hint">${date?html(t("Solo se eliminará el bloque del {date}.",{date:day(date+'T12:00:00-06:00')})):
+          t("Se eliminarán todas sus repeticiones del horario semanal.")}</p>
+        <form id="block-form" data-delete="true" data-id="${html(id)}" data-date="${html(date||'')}"
+          data-version="${schedule.version}" data-occurrence-version="${block.occurrenceVersion||''}">
+          <p class="hint form-message" role="status" data-block-message></p>
+          <div class="form-actions">${linkButton('closeModal',t("Cancelar"))}<button type="submit" class="btn danger">${t("Eliminar bloque")}</button></div>
+        </form>`);
+      dialogRoot.querySelector('[data-act="closeModal"]')?.focus();
+    }catch(error){toast(error.message)}
+  }
   function openBlock(id, date=null) {
     if(!canEdit(()=>openBlock(id,date)))return;
     const saved=date?app.dateSchedule?.items?.find(item=>item.id===id):data().schedule?.blocks?.find(item=>item.id===id);
@@ -632,7 +662,7 @@
       ${songs.map(song=>option(song.id,`${song.title}${song.artist?' · '+song.artist:''}`,block.songId)).join('')}</select></label><button class="btn compact" type="button" data-act="previewBlockSong">${t("Escuchar canción")}</button></div></div>
       ${bellOptionsFields(block.time,block.bellOptions)}
       <p class="hint form-message" role="status" data-block-message></p>
-      <div class="form-actions">${saved&&date?(block.oneOff?linkButton('deleteDate',t("Eliminar este bloque"),'danger'):block.dayEdited?linkButton('resetDate',t("Volver al horario semanal")):''):saved?linkButton('deleteBlock',t("Eliminar bloque"),'danger'):''}
+      <div class="form-actions">${saved?.dayEdited?linkButton('resetDate',t("Volver al horario semanal")):''}
       <button type="button" class="btn" data-act="closeModal">${t("Cancelar")}</button><button type="submit" class="btn primary">${t("Guardar bloque")}</button></div></form>`);
   }
 
@@ -648,7 +678,6 @@
       if (!date&&!payload.block.days.length) { message.textContent=t("Elegí al menos un día."); return; }
       if (!form.reportValidity()) return;
     }
-    if (action==='delete'&&!window.confirm(date?t("¿Eliminar este bloque de la fecha elegida?"):t("¿Eliminar todas las repeticiones semanales de este bloque?"))) return;
     app.editing=true;
     message.textContent=t("Guardando…");
     try {
@@ -847,10 +876,63 @@
     const empty=document.getElementById('no-music-results');
     if(empty)empty.hidden=count>0;
   }
+  function sourceName(id){
+    return ({commons:'Wikimedia Commons',goldberg:'Open Goldberg Variations',
+      incompetech:'Incompetech · Kevin MacLeod',local:t("Archivo local")})[id]||'';
+  }
+  function librarySize(bytes){
+    const unit=bytes>=1e9?'gigabyte':'megabyte';
+    return new Intl.NumberFormat(language,{style:'unit',unit,unitDisplay:'short',maximumFractionDigits:1})
+      .format(bytes/(unit==='gigabyte'?1e9:1e6));
+  }
+  function recentMusic(songs,preview,lastImport){
+    const addedIds=new Set(lastImport?.results.filter(item=>item.status==='added').map(item=>item.songId));
+    const added=songs.filter(song=>addedIds.has(song.id));
+    const fresh=added.length?added:songs.filter(song=>Date.parse(song.addedAt)>Date.now()-14*86400000)
+      .sort((a,b)=>Date.parse(b.addedAt)-Date.parse(a.addedAt)).slice(0,5);
+    const rejected=lastImport?.results.filter(item=>item.status==='rejected').length||0;
+    if(!fresh.length&&!rejected&&!lastImport?.message)return '';
+    return `<section class="panel panel-pad recent-music"><div class="section-top">
+      <h2 class="section-title">${t(added.length?"Últimas descargas":"Incorporaciones recientes")}</h2>
+      ${added.length&&lastImport?.finishedAt?`<small class="hint">${html(day(lastImport.finishedAt))} · ${html(sourceName(lastImport.source))}</small>`:''}</div>
+      ${fresh.length?`<ul class="recent-tracks">${fresh.map(song=>`<li><div><strong>${html(song.title)}</strong>
+        <small>${html([song.artist,genreLabel(song.genre)].filter(Boolean).join(' · '))}</small></div>
+        ${preview('library',song.previewTrackId,song.title)}</li>`).join('')}</ul>`:''}
+      ${rejected?`<p class="hint">${html(t("Grabaciones que no pasaron la validación: {count}",{count:rejected}))}</p>`:''}
+      ${lastImport?.message?`<p class="hint">${html(apiError(lastImport.message))}</p>`:''}</section>`;
+  }
+  function musicStorage(settings){
+    if(!settings)return '';
+    return `<div class="music-storage"><span>${html(t("{used} de {limit}",{used:librarySize(settings.bytes),limit:librarySize(settings.limitBytes)}))}</span>
+      <span>${t(settings.enabled?"Renovación semanal activa":"Renovación semanal pausada")}</span>
+      ${cap('library.write')?`<button type="button" class="btn compact flat" data-act="musicRenewal"
+        data-enable="${!settings.enabled}">${t(settings.enabled?"Pausar renovación":"Activar renovación")}</button>`:''}</div>`;
+  }
+  function changeMusicRenewal(enabled){
+    if(enabled){
+      modal(`<h2 id="modal-title">${t("Renovación semanal")}</h2>
+        <p>${t("RWS buscará hasta dos canciones por semana. Al llegar al límite de espacio, pausará las descargas y conservará la biblioteca.")}</p>
+        <p class="hint">${t("Mantené los créditos musicales accesibles para la comunidad escolar.")}</p>
+        <div class="form-actions">${linkButton('closeModal',t("Cancelar"))}${linkButton('confirmRenewal',t("Activar renovación"),'primary')}</div>`);
+    }else saveMusicRenewal(false);
+  }
+  async function saveMusicRenewal(enabled){
+    if(app.editing||!cap('library.write'))return;
+    app.editing=true;
+    try{
+      await getJSON('/library/renewal',{method:'POST',body:JSON.stringify({enabled})});
+      closeModal();
+      await load();
+      toast(t(enabled?"Renovación semanal activa":"Renovación semanal pausada"));
+    }catch(error){toast(error.message)}
+    finally{app.editing=false}
+  }
   function library() {
     const songs=data().library?.songs||(DEMO?(data().library?.items||[]).map(item=>({...item,previewTrackId:null})):[]);
     const signatures=data().signatures?.items||[];
     const history=data().library?.history||[];
+    const lastImport=data().library?.lastImport;
+    const batchSongs=new Set(lastImport?.results.filter(item=>item.status==='added').map(item=>item.songId));
     const removed=data().library?.removed||[];
     const genres=[...new Set(songs.map(song=>song.genre||'other'))].sort((a,b)=>genreLabel(a).localeCompare(genreLabel(b),language));
     const preview=(collection,id,label)=>id&&!DEMO?`<button class="btn player-button" type="button" data-preview-icon="true"
@@ -861,13 +943,16 @@
       ${app.musicJob?`<p class="hint" role="status" data-music-job>${html(app.musicJob)}</p>`:''}
       <section class="panel panel-pad signatures-panel"><h2 class="section-title">${t("Firmas sonoras")}</h2><div class="signature-strip">
       ${signatures.map(item=>`<div class="signature-tile"><strong>${html(cueTitle(item))}</strong>${preview('signatures',item.id,cueTitle(item))}</div>`).join('')||`<p class="empty">${t("Todavía no hay firmas.")}</p>`}</div></section>
+      ${recentMusic(songs,preview,lastImport)}
       <section class="music-library"><div class="music-toolbar"><h2 class="section-title">${t("Canciones")}</h2><div class="music-filters">
       <label><span class="sr-only">${t("Buscar canciones")}</span><input id="music-search" class="field" type="search" value="${html(app.musicSearch)}" placeholder="${t("Buscar canción, artista o género")}"></label>
       <label><span class="sr-only">${t("Filtrar por categoría")}</span><select id="music-genre" class="field"><option value="">${t("Todas las categorías")}</option>
       ${genres.map(genre=>`<option value="${html(genre)}" ${genre===app.musicGenre?'selected':''}>${html(genreLabel(genre))}</option>`).join('')}</select></label></div></div>
+      ${musicStorage(data().library?.renewal)}
       <div class="music-tiles">${songs.map(song=>{const genre=genreLabel(song.genre);return `<article class="panel music-tile" data-song-card data-genre="${html(song.genre||'other')}" data-search="${html(searchable([song.title,song.artist,genre].join(' ')))}">
       <div class="row-between"><span class="music-category">${html(genre)}</span>${preview('library',song.previewTrackId,song.title)}${DEMO?'':`<button class="remove-song" type="button" data-act="removeSong" data-id="${html(song.id)}" aria-label="${t("Quitar")} ${html(song.title)}">×</button>`}</div>
-      <div><h3>${html(song.title)}</h3><p>${html(song.artist||'')}</p></div><div class="music-last">${last(song)}</div></article>`}).join('')}</div>
+      <div><h3>${html(song.title)}</h3><p>${html(song.artist||'')}</p>
+        ${batchSongs.has(song.id)?`<span class="new-track">${t("Recién agregada")}</span>`:''}</div><div class="music-last">${last(song)}</div></article>`}).join('')}</div>
       <p class="hint" id="no-music-results" hidden>${songs.length?t("No hay coincidencias con esta búsqueda."):t("Todavía no hay canciones disponibles.")}</p></section>
       ${removed.length?`<details class="panel panel-pad secondary-panel removed-songs"><summary>${t("Canciones quitadas (")}${removed.length})</summary>${removed.map(song=>`<div class="item row-between"><span>${html(song.title)}</span><button type="button" class="btn compact" data-act="restoreSong" data-id="${html(song.id)}">${t("Recuperar")}</button></div>`).join('')}</details>`:''}
       <details class="panel panel-pad secondary-panel music-history"><summary data-hint="${t("Ver fecha, hora y bloque de los avisos que sonaron.")}">${t("Historial de timbres")}</summary>
@@ -914,12 +999,31 @@
         <p class="hint">${t("La Mac prepara ambos fragmentos. Elegí una grabación de 53 segundos a 10 minutos, de hasta 32 MB.")}</p>
         ${songSubmit(t("Agregar archivo"))}</form>`:
         `<form id="music-source-form"><label><span class="field-label">${t("Catálogo")}</span><select class="field" name="source" id="music-source">
-        ${sources.map(source=>`<option value="${html(source.id)}" data-genres="${html(source.genres.join(','))}" ${source.available?'':'disabled'}>${source.id==='commons'?'Wikimedia Commons':'Incompetech · Kevin MacLeod'}${source.available?'':t(" · Al día")}</option>`).join('')}</select></label>
-        <div class="formgrid"><label><span class="field-label">${t("Género")}</span><select class="field" name="genre">${genreOptions(sources.find(item=>item.available)?.genres||[],true)}</select></label>
-        <label><span class="field-label">${t("Cantidad")}</span><select class="field" name="count">${[1,2,3,4,5,6,7,8].map(n=>`<option ${n===4?'selected':''}>${n}</option>`).join('')}</select></label></div>
-        <p class="hint">${t("La Mac descarga y valida las grabaciones antes de agregarlas. Después pueden sonar sin internet.")}</p>
+        ${sources.map(source=>`<option value="${html(source.id)}" data-genres="${html(source.genres.join(','))}"
+          data-counts="${html(JSON.stringify(source.counts||{}))}" data-pending="${source.pending??''}"
+          ${source===sources.find(item=>item.available)?'selected':''}>${html(sourceName(source.id))}</option>`).join('')}</select></label>
+        <div class="formgrid"><label><span class="field-label">${t("Género")}</span><select class="field" name="genre"></select></label>
+        <label><span class="field-label">${t("Cantidad")}</span><select class="field" name="count"></select></label></div>
+        <p class="hint" data-source-description></p>
         ${songSubmit(t("Descargar canciones"))}</form>`}`);
+      const sourceForm=dialogRoot.querySelector('#music-source-form');
+      if(sourceForm)updateSourceOptions(sourceForm,true);
     }catch(error){toast(error.message)}
+  }
+  function updateSourceOptions(form,changedSource=false){
+    const option=form.elements.source.selectedOptions[0];
+    const genre=form.elements.genre,count=form.elements.count;
+    if(changedSource)genre.innerHTML=genreOptions(option.dataset.genres.split(',').filter(Boolean),true);
+    const pending=option.dataset.pending===''?null:Number(option.dataset.pending);
+    const available=genre.value&&pending!==null?JSON.parse(option.dataset.counts)[genre.value]||0:pending;
+    const max=Math.min(8,available??8),selected=Math.min(max,Number(count.value)||4);
+    count.innerHTML=Array.from({length:max},(_,i)=>`<option ${i+1===selected?'selected':''}>${i+1}</option>`).join('');
+    count.disabled=max===0;
+    genre.disabled=pending===0;
+    form.querySelector('button[type="submit"]').disabled=max===0;
+    form.querySelector('[data-source-description]').textContent=available===null?
+      t("Catálogo de Kevin MacLeod. RWS busca grabaciones instrumentales verificadas en el género elegido."):
+      available===0?t("Ya tenés toda la selección revisada para RWS."):t("Grabaciones revisadas disponibles para esta selección: {count}",{count:available});
   }
   function songSubmit(label){
     return `<p class="hint form-message" role="status" data-message></p><div class="form-actions">${linkButton('closeModal',t("Cancelar"))}<button class="btn primary" type="submit">${html(label)}</button></div>`;
@@ -959,7 +1063,12 @@
           if(status)status.textContent=app.musicJob;
           continue;
         }
-        if(job.status==='error')throw Error(apiError(job.message));
+        if(job.status==='error'){
+          app.musicJob=apiError(job.message);
+          await load();
+          toast(app.musicJob);
+          return;
+        }
         app.musicJob=added?`${added} ${added===1?t("canción agregada"):t("canciones agregadas")}.`:t("El catálogo no aportó grabaciones nuevas para esa selección.");
         await load();toast(app.musicJob);return;
       }
@@ -1337,6 +1446,7 @@
       if(action==='goDate'||action==='dateView')showDate(a.dataset.date||(action==='goDate'?crDate(new Date()):app.date));
       if(action==='weekView'){app.scheduleView='week';render()}
       if(action==='editDate')openBlock(a.dataset.id,app.date);
+      if(action==='deleteBlockDirect')openDeleteBlock(a.dataset.id,a.dataset.date);
       if(action==='closure')openClosure();
       if(action==='deleteClosure')saveClosure(null,a.dataset.id);
       if(action==='bellPreview')playPreview('/audio/preview-bell',a);
@@ -1350,6 +1460,7 @@
       if(action==='checkUpdate')checkUpdate();
       if(action==='installUpdate')checkUpdate(true);
       if(action==='addSong')openAddSong();
+      if(action==='musicRenewal')changeMusicRenewal(a.dataset.enable==='true');
       if(action==='removeSong')openRemove(a.dataset.id);
       if(action==='restoreSong')updateSong(a.dataset.id,'restore');
       if(action==='calendarSync')syncCalendar();
@@ -1407,8 +1518,8 @@
        ![...root.querySelectorAll('.pilot-preview audio')].some(audio=>!audio.paused))load();
   }
   dialogRoot.addEventListener('change',e=>{
-    if(e.target.id==='music-source'){
-      e.target.form.elements.genre.innerHTML=genreOptions(e.target.selectedOptions[0].dataset.genres.split(',').filter(Boolean),true);
+    if(e.target.form?.id==='music-source-form'&&['source','genre'].includes(e.target.name)){
+      updateSourceOptions(e.target.form,e.target.name==='source');
     }
     if(e.target.name==='file'&&e.target.form?.id==='music-file-form'){
       const file=e.target.files[0];
@@ -1428,9 +1539,9 @@
     const action=button?.dataset.act;
     if(action==='closeModal'||e.target.classList.contains('modal-back')){closeModal();return}
     const form=e.target.closest('#block-form');
-    if((action==='deleteBlock'||action==='deleteDate')&&form)saveBlock(form,'delete');
     if(action==='resetDate'&&form)saveBlock(form,'reset');
     if(action==='confirmRemove')updateSong(button.dataset.id,'remove');
+    if(action==='confirmRenewal')saveMusicRenewal(true);
     if(action==='openSongSource')openAddSong('source');
     if(action==='openSongFile')openAddSong('file');
     if(action==='calendarConnected'){closeModal();load()}
@@ -1449,7 +1560,7 @@
     if(e.target?.id==='action-form'){e.preventDefault();actOnOccurrence(e.target)}
     if(e.target?.id==='login-form'){e.preventDefault();login(e.target)}
     if(e.target?.id==='password-form'){e.preventDefault();changePassword(e.target)}
-    if(e.target?.id==='block-form'){e.preventDefault();saveBlock(e.target)}
+    if(e.target?.id==='block-form'){e.preventDefault();saveBlock(e.target,e.target.dataset.delete?'delete':null)}
     if(e.target?.id==='quick-week'){e.preventDefault();quickSave(e.target)}
     if(e.target?.id==='closure-form'){e.preventDefault();saveClosure(e.target)}
     if(e.target?.id==='music-file-form'){e.preventDefault();addSongFile(e.target)}

@@ -306,3 +306,14 @@ svg.nav-ic{height:19px;vertical-align:middle;flex:none}
 .account-menu .add-block-options{min-width:max-content}
 .next-preview{display:inline-flex;align-items:center;gap:6px}
 .today-block-top{gap:8px;flex-wrap:wrap}
+
+.block-trash{display:inline-grid;place-items:center;min-width:32px;min-height:32px;padding:0;color:#934237}
+.block-trash:hover,.block-trash:focus-visible{color:#7a3026;background:#fbeee9;border-color:#e8c0b6}
+.schedule-row-actions{justify-content:flex-end;flex-wrap:nowrap;gap:6px}
+.recent-music{margin-top:18px}
+.recent-tracks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;margin:10px 0 0;padding:0;list-style:none}
+.recent-tracks li{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:8px 10px;border:1px solid var(--line);border-radius:12px}
+.recent-tracks small{display:block;color:var(--muted)}
+.music-storage{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;margin:2px 0 10px;color:var(--muted);font-size:12px}
+.music-storage .btn{min-height:28px}
+.new-track{display:inline-block;margin-top:5px;padding:2px 6px;border-radius:6px;background:#e6f2df;color:#245c39;font-size:11px;font-weight:750}
